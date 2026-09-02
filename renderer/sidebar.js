@@ -424,6 +424,22 @@ const SidebarModule = (() => {
       if (contextTarget) showMoveFolderDialog(contextTarget);
     });
 
+    const btnExportMd = document.getElementById('ctx-export-md');
+    if (btnExportMd) {
+      btnExportMd.addEventListener('click', () => {
+        document.getElementById('context-menu').classList.add('hidden');
+        if (contextTarget && App.exportToMarkdown) App.exportToMarkdown(contextTarget);
+      });
+    }
+
+    const btnExportPdf = document.getElementById('ctx-export-pdf');
+    if (btnExportPdf) {
+      btnExportPdf.addEventListener('click', () => {
+        document.getElementById('context-menu').classList.add('hidden');
+        if (contextTarget && App.exportToPdf) App.exportToPdf(contextTarget);
+      });
+    }
+
     document.getElementById('ctx-delete').addEventListener('click', () => {
       document.getElementById('context-menu').classList.add('hidden');
       if (!contextTarget) return;

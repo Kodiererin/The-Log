@@ -451,10 +451,12 @@ function showView(view) {
   const emptyState = document.getElementById('empty-state');
   const editorArea = document.getElementById('editor-area');
   const trashView  = document.getElementById('trash-view');
+  const graphView  = document.getElementById('graph-view');
 
   emptyState.classList.add('hidden');
   editorArea.classList.add('hidden');
   trashView.classList.add('hidden');
+  if (graphView) graphView.classList.add('hidden');
 
   AppState.activeView = view;
 
@@ -463,6 +465,11 @@ function showView(view) {
   } else if (view === 'trash') {
     trashView.classList.remove('hidden');
     renderTrashView();
+  } else if (view === 'graph') {
+    if (graphView) {
+      graphView.classList.remove('hidden');
+      renderGraphView();
+    }
   } else {
     emptyState.classList.remove('hidden');
   }
@@ -777,6 +784,23 @@ async function initApp() {
     showView('trash');
   });
 
+  const btnGraph = document.getElementById('btn-graph-view');
+  if (btnGraph) {
+    btnGraph.addEventListener('click', () => {
+      AppState.activePage = null;
+      if (window.SidebarModule) window.SidebarModule.setActive(null);
+      showView('graph');
+    });
+  }
+
+  const btnCloseGraph = document.getElementById('btn-close-graph');
+  if (btnCloseGraph) {
+    btnCloseGraph.addEventListener('click', () => {
+      if (AppState.pages.length > 0) navigateToPage(AppState.pages[0].id);
+      else showView('empty');
+    });
+  }
+
   document.getElementById('btn-empty-trash').addEventListener('click', () => {
     emptyTrash();
     renderTrashView();
@@ -784,6 +808,61 @@ async function initApp() {
 
   document.getElementById('btn-search').addEventListener('click', () => {
     if (window.SearchModule) window.SearchModule.open();
+  });
+
+  // Import Markdown
+  const btnImportMd = document.getElementById('btn-import-md');
+  if (btnImportMd) {
+    btnImportMd.addEventListener('click', async () => {
+      try {
+        const mdData = await window.api.importMarkdown();
+        if (mdData) {
+          const html = window.marked.parse(mdData.content);
+          const page = createPage('📄', mdData.title);
+          // Insert HTML as Quill Delta
+          const tempQuill = new Quill(document.createElement('div'));
+          const delta = tempQuill.clipboard.convert({ html: html });
+          page.content = JSON.stringify(delta);
+          if (window.SidebarModule) window.SidebarModule.render();
+          navigateToPage(page.id);
+          showToast('Imported Markdown file');
+        }
+      } catch (err) {
+        showToast('Import failed: ' + err.message, true);
+      }
+    });
+  }
+
+  // Daily Notes
+  document.getElementById('btn-daily-note').addEventListener('click', () => {
+    const today = new Date().toISOString().split('T')[0];
+    const existing = AppState.pages.find(p => p.title === today);
+    if (existing) {
+      navigateToPage(existing.id);
+    } else {
+      const page = createPage('📅', today);
+      if (window.SidebarModule) window.SidebarModule.render();
+      navigateToPage(page.id);
+      showToast(`Created Daily Note for ${today}`);
+    }
+  });
+
+  // Templates
+  document.getElementById('btn-templates').addEventListener('click', () => {
+    document.getElementById('templates-overlay').classList.remove('hidden');
+    refreshIcons();
+  });
+
+  document.getElementById('btn-close-templates').addEventListener('click', () => {
+    document.getElementById('templates-overlay').classList.add('hidden');
+  });
+
+  document.querySelectorAll('.template-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const type = btn.dataset.template;
+      document.getElementById('templates-overlay').classList.add('hidden');
+      createFromTemplate(type);
+    });
   });
 
   document.getElementById('btn-export-backup').addEventListener('click', exportOfflineBackup);
@@ -849,7 +928,174 @@ async function initApp() {
   refreshIcons();
 }
 
-// ── Export App API ───────────────────────────────────────────
+// ── Templates Logic ──────────────────────────────────────────
+function createFromTemplate(type) {
+  let title = '';
+  let icon = '📄';
+  let delta = [];
+
+  if (type === 'blank') {
+    title = 'Untitled';
+    icon = '📄';
+  } else if (type === 'meeting') {
+    title = 'Meeting Notes - ' + new Date().toLocaleDateString();
+    icon = '👥';
+    delta = [
+      { insert: 'Meeting Agenda\n', attributes: { header: 2 } },
+      { insert: '\nAttendees: \n\n', attributes: {} },
+      { insert: 'Action Items\n', attributes: { header: 2 } },
+      { insert: '\n', attributes: { list: 'check' } }
+    ];
+  } else if (type === 'journal') {
+    title = 'Journal - ' + new Date().toLocaleDateString();
+    icon = '📓';
+    delta = [
+      { insert: 'Daily Reflections\n', attributes: { header: 2 } },
+      { insert: '\nWhat went well today?\n\n', attributes: {} },
+      { insert: 'What could be improved?\n\n', attributes: {} },
+    ];
+  } else if (type === 'bug') {
+    title = 'Bug Report: ';
+    icon = '🐛';
+    delta = [
+      { insert: 'Description\n', attributes: { header: 2 } },
+      { insert: '\nSteps to Reproduce\n', attributes: { header: 2 } },
+      { insert: '1. \n2. \n3. \n\n', attributes: {} },
+      { insert: 'Expected Behavior\n', attributes: { header: 2 } },
+      { insert: '\nActual Behavior\n', attributes: { header: 2 } },
+      { insert: '\n' }
+    ];
+  }
+
+  const page = createPage(icon, title);
+  page.content = JSON.stringify(delta);
+  
+  if (window.SidebarModule) window.SidebarModule.render();
+  navigateToPage(page.id);
+  showToast(`Created page from ${type} template!`);
+}
+
+// ── Export / Import Logic ────────────────────────────────────
+async function exportToMarkdown(pageId) {
+  const page = getPage(pageId);
+  if (!page || !window.TurndownService) return;
+  
+  let html = '';
+  if (page.content) {
+    try {
+      const delta = JSON.parse(page.content);
+      const tempQuill = new Quill(document.createElement('div'));
+      tempQuill.setContents(delta);
+      html = tempQuill.getSemanticHTML();
+    } catch {
+      html = page.content;
+    }
+  }
+  
+  const turndownService = new window.TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced' });
+  const mdContent = turndownService.turndown(html);
+  
+  try {
+    const success = await window.api.exportMarkdown({ content: mdContent, defaultTitle: page.title });
+    if (success) showToast('Exported to Markdown');
+  } catch (err) {
+    showToast('Export failed: ' + err.message, true);
+  }
+}
+
+async function exportToPdf(pageId) {
+  const page = getPage(pageId);
+  if (!page) return;
+
+  // We load the page so it's fully rendered before export
+  if (AppState.activePage !== pageId) {
+    navigateToPage(pageId);
+  }
+  
+  // Wait a bit for images/diagrams to render
+  setTimeout(async () => {
+    try {
+      const success = await window.api.exportPdf({ defaultTitle: page.title });
+      if (success) showToast('Exported to PDF');
+    } catch (err) {
+      showToast('Export failed: ' + err.message, true);
+    }
+  }, 1000);
+}
+
+// ── Knowledge Graph Logic ────────────────────────────────────
+function renderGraphView() {
+  const container = document.getElementById('graph-container');
+  if (!container || !window.vis) return;
+
+  const nodes = new vis.DataSet();
+  const edges = new vis.DataSet();
+
+  // Create nodes
+  AppState.pages.forEach(p => {
+    nodes.add({
+      id: p.id,
+      label: p.title,
+      shape: 'box',
+      color: {
+        background: 'var(--bg-elevated)',
+        border: 'var(--border)',
+        highlight: { background: 'var(--accent-dim)', border: 'var(--accent)' }
+      },
+      font: { color: 'var(--text-primary)', face: 'var(--font)', size: 14 }
+    });
+  });
+
+  // Extract edges by parsing content for [[Page Name]]
+  const linkRegex = /\[\[(.*?)\]\]/g;
+  AppState.pages.forEach(p => {
+    if (!p.content) return;
+    try {
+      const delta = JSON.parse(p.content);
+      let fullText = '';
+      delta.forEach(op => { if (typeof op.insert === 'string') fullText += op.insert; });
+      
+      let match;
+      while ((match = linkRegex.exec(fullText)) !== null) {
+        const targetTitle = match[1].trim();
+        const targetPage = AppState.pages.find(tp => tp.title.toLowerCase() === targetTitle.toLowerCase());
+        if (targetPage && targetPage.id !== p.id) {
+          edges.add({
+            from: p.id,
+            to: targetPage.id,
+            arrows: 'to',
+            color: 'var(--accent)',
+            smooth: { type: 'continuous' }
+          });
+        }
+      }
+    } catch (e) {
+      // ignore
+    }
+  });
+
+  const data = { nodes, edges };
+  const options = {
+    physics: {
+      forceAtlas2Based: { gravitationalConstant: -50, centralGravity: 0.01, springLength: 100, springConstant: 0.08 },
+      maxVelocity: 50,
+      solver: 'forceAtlas2Based',
+      timestep: 0.35,
+      stabilization: { iterations: 150 }
+    },
+    interaction: { hover: true, tooltipDelay: 200 }
+  };
+
+  const network = new vis.Network(container, data, options);
+  
+  network.on('doubleClick', (params) => {
+    if (params.nodes.length > 0) {
+      navigateToPage(params.nodes[0]);
+    }
+  });
+}
+
+// ── Exports ──────────────────────────────────────────────────
 window.App = {
   state: AppState,
   createPage,
@@ -869,6 +1115,8 @@ window.App = {
   persistPages,
   toggleBookmark,
   updateBookmarkBtn,
+  exportToMarkdown,
+  exportToPdf,
   escapeHtml: escapeHtmlGlobal,
   refreshIcons,
   // Folder API

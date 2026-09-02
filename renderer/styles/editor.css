@@ -519,3 +519,50 @@ body.focus-mode .ql-editor {
 .footer-divider {
   color: var(--border);
 }
+
+/* ── Backlinks ────────────────────────────────────────────── */
+#backlinks-section {
+  padding: 16px 80px;
+  background: var(--bg-elevated);
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+#backlinks-section h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 12px;
+}
+
+#backlinks-section h4 svg {
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+}
+
+#backlinks-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#backlinks-list li {
+  padding: 8px 12px;
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  color: var(--accent);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+#backlinks-list li:hover {
+  background: var(--accent-dim);
+  border-color: rgba(108,140,247,0.3);
+}

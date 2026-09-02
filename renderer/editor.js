@@ -75,6 +75,62 @@ function registerDiagramBlot() {
   Quill.register(DiagramBlot, true);
 }
 
+let SketchBlotRegistered = false;
+function registerSketchBlot() {
+  if (SketchBlotRegistered) return;
+  SketchBlotRegistered = true;
+
+  const BlockEmbed = Quill.import('blots/block/embed');
+
+  class SketchBlot extends BlockEmbed {
+    static create(value) {
+      const node = super.create();
+      node.setAttribute('contenteditable', 'false');
+      node.classList.add('sketch-block');
+
+      let dataUri = '';
+      let state = '';
+
+      if (value && typeof value === 'object') {
+        dataUri = value.dataUri || '';
+        state = value.state || '';
+      }
+
+      node.setAttribute('data-sketch-state', encodeURIComponent(state));
+
+      if (dataUri) {
+        const img = document.createElement('img');
+        img.src = dataUri;
+        img.style.maxWidth = '100%';
+        img.style.borderRadius = '8px';
+        img.style.border = '1px solid var(--border)';
+        node.appendChild(img);
+      } else {
+        node.innerHTML = `<div class="diagram-empty-hint">Empty sketch</div>`;
+      }
+
+      return node;
+    }
+
+    static value(node) {
+      const rawState = node.getAttribute('data-sketch-state') || '';
+      let state = '';
+      try { state = decodeURIComponent(rawState); } catch { state = rawState; }
+      const img = node.querySelector('img');
+      return {
+        dataUri: img ? img.src : '',
+        state: state
+      };
+    }
+  }
+
+  SketchBlot.blotName = 'sketch';
+  SketchBlot.tagName = 'div';
+  SketchBlot.className = 'sketch-block';
+
+  Quill.register(SketchBlot, true);
+}
+
 const EditorModule = (() => {
   let quill = null;
   let saveTimer = null;
@@ -90,10 +146,12 @@ const EditorModule = (() => {
     if (quill) return;
 
     registerDiagramBlot();
+    registerSketchBlot();
 
     quill = new Quill('#quill-editor', {
       theme: 'snow',
       modules: {
+        syntax: true,
         toolbar: '#toolbar',
       },
       placeholder: 'Start writing something wonderful…',
@@ -169,6 +227,113 @@ const EditorModule = (() => {
           toolbar.classList.remove('toolbar-scrolled');
         }
       }, { passive: true });
+    }
+
+    // ── Sketch (Whiteboard) Initialization ──────────────────────
+    initSketchpad();
+  }
+
+  let fabricCanvas = null;
+  let activeSketchBlot = null; // If editing an existing sketch
+
+  function initSketchpad() {
+    const btnSketch = document.getElementById('btn-insert-sketch');
+    const overlay = document.getElementById('sketch-overlay');
+    const btnCancel = document.getElementById('btn-sketch-cancel');
+    const btnSave = document.getElementById('btn-sketch-save');
+    const btnClear = document.getElementById('btn-sketch-clear');
+
+    if (!btnSketch || !overlay) return;
+
+    btnSketch.addEventListener('click', () => {
+      openSketchpad();
+    });
+
+    btnCancel.addEventListener('click', () => {
+      overlay.classList.add('hidden');
+    });
+
+    btnSave.addEventListener('click', () => {
+      saveSketchpad();
+      overlay.classList.add('hidden');
+    });
+
+    btnClear.addEventListener('click', () => {
+      if (fabricCanvas) {
+        fabricCanvas.clear();
+        fabricCanvas.backgroundColor = '#ffffff';
+      }
+    });
+
+    // Color buttons
+    document.querySelectorAll('.color-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
+        e.target.classList.add('active');
+        if (fabricCanvas) {
+          fabricCanvas.freeDrawingBrush.color = e.target.style.backgroundColor || '#000';
+        }
+      });
+    });
+
+    // Handle double-click on sketch block in Quill to re-edit
+    quill.root.addEventListener('dblclick', (e) => {
+      const block = e.target.closest('.sketch-block');
+      if (block) {
+        const rawState = block.getAttribute('data-sketch-state');
+        if (rawState) {
+          let state = '';
+          try { state = decodeURIComponent(rawState); } catch { state = rawState; }
+          openSketchpad(state, block);
+        }
+      }
+    });
+  }
+
+  function openSketchpad(existingState = null, blotNode = null) {
+    activeSketchBlot = blotNode;
+    const overlay = document.getElementById('sketch-overlay');
+    overlay.classList.remove('hidden');
+
+    if (!fabricCanvas && window.fabric) {
+      fabricCanvas = new fabric.Canvas('sketch-canvas', {
+        isDrawingMode: true,
+        backgroundColor: '#ffffff'
+      });
+      fabricCanvas.freeDrawingBrush.width = 3;
+      fabricCanvas.freeDrawingBrush.color = '#000000';
+    }
+
+    // Reset UI
+    if (fabricCanvas) {
+      document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('sketch-color-black').classList.add('active');
+      fabricCanvas.freeDrawingBrush.color = '#000000';
+      
+      if (existingState) {
+        fabricCanvas.loadFromJSON(existingState, fabricCanvas.renderAll.bind(fabricCanvas));
+      } else {
+        fabricCanvas.clear();
+        fabricCanvas.backgroundColor = '#ffffff';
+      }
+    }
+  }
+
+  function saveSketchpad() {
+    if (!fabricCanvas || !quill) return;
+    const dataUri = fabricCanvas.toDataURL({ format: 'png', quality: 1 });
+    const state = JSON.stringify(fabricCanvas.toJSON());
+
+    if (activeSketchBlot) {
+      // Update existing
+      activeSketchBlot.setAttribute('data-sketch-state', encodeURIComponent(state));
+      const img = activeSketchBlot.querySelector('img');
+      if (img) img.src = dataUri;
+    } else {
+      // Insert new
+      const range = quill.getSelection(true);
+      quill.insertEmbed(range.index, 'sketch', { dataUri, state }, Quill.sources.USER);
+      quill.setSelection(range.index + 1, Quill.sources.SILENT);
     }
   }
 
@@ -263,6 +428,7 @@ const EditorModule = (() => {
     showSaveState('idle');
 
     if (window.OutlineModule) window.OutlineModule.update();
+    renderBacklinks(page);
 
     setTimeout(() => {
       if (!page.title) {
@@ -273,6 +439,50 @@ const EditorModule = (() => {
         quill.setSelection(len, 0);
       }
     }, 30);
+  }
+
+  function renderBacklinks(currentPage) {
+    const section = document.getElementById('backlinks-section');
+    const list = document.getElementById('backlinks-list');
+    if (!section || !list) return;
+
+    list.innerHTML = '';
+    const backlinks = [];
+    const linkRegex = new RegExp(`\\[\\[${escapeRegExp(currentPage.title)}\\]\\]`, 'gi');
+
+    window.App.state.pages.forEach(p => {
+      if (p.id === currentPage.id || !p.content) return;
+      try {
+        const delta = JSON.parse(p.content);
+        let fullText = '';
+        delta.forEach(op => { if (typeof op.insert === 'string') fullText += op.insert; });
+        if (linkRegex.test(fullText)) {
+          backlinks.push(p);
+        }
+      } catch (e) {
+        if (linkRegex.test(p.content)) backlinks.push(p);
+      }
+    });
+
+    if (backlinks.length > 0) {
+      section.classList.remove('hidden');
+      backlinks.forEach(bl => {
+        const li = document.createElement('li');
+        li.textContent = `📄 ${bl.title}`;
+        li.addEventListener('click', () => {
+          if (window.App && window.App.navigateToPage) {
+            window.App.navigateToPage(bl.id);
+          }
+        });
+        list.appendChild(li);
+      });
+    } else {
+      section.classList.add('hidden');
+    }
+  }
+
+  function escapeRegExp(string) {
+    return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
 
   function saveCurrent() {

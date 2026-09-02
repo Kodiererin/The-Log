@@ -26,4 +26,7 @@ contextBridge.exposeInMainWorld('api', {
   // Backup Export & Import
   exportBackup: (data) => ipcRenderer.invoke('export-backup', data),
   importBackup: ()     => ipcRenderer.invoke('import-backup'),
+  exportMarkdown: (data) => ipcRenderer.invoke('export-markdown', data),
+  exportPdf: (data) => ipcRenderer.invoke('export-pdf', data),
+  importMarkdown: () => ipcRenderer.invoke('import-markdown'),
 });

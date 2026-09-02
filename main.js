@@ -104,3 +104,53 @@ ipcMain.handle('import-backup', async () => {
     throw new Error('Could not read or parse backup file: ' + err.message);
   }
 });
+
+ipcMain.handle('export-markdown', async (event, { content, defaultTitle }) => {
+  const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+    title: 'Export as Markdown',
+    defaultPath: `${defaultTitle || 'Untitled'}.md`,
+    filters: [{ name: 'Markdown (*.md)', extensions: ['md'] }],
+  });
+  if (canceled || !filePath) return false;
+  fs.writeFileSync(filePath, content, 'utf-8');
+  return true;
+});
+
+ipcMain.handle('export-pdf', async (event, { defaultTitle }) => {
+  const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+    title: 'Export to PDF',
+    defaultPath: `${defaultTitle || 'Untitled'}.pdf`,
+    filters: [{ name: 'PDF Document (*.pdf)', extensions: ['pdf'] }],
+  });
+  if (canceled || !filePath) return false;
+  
+  try {
+    const pdfBuffer = await mainWindow.webContents.printToPDF({
+      printBackground: true,
+      pageSize: 'A4',
+      margins: { marginType: 'default' }
+    });
+    fs.writeFileSync(filePath, pdfBuffer);
+    return true;
+  } catch (e) {
+    throw new Error('Could not generate PDF: ' + e.message);
+  }
+});
+
+ipcMain.handle('import-markdown', async () => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+    title: 'Import Markdown',
+    properties: ['openFile'],
+    filters: [{ name: 'Markdown (*.md)', extensions: ['md'] }],
+  });
+
+  if (canceled || !filePaths || filePaths.length === 0) return null;
+  try {
+    const raw = fs.readFileSync(filePaths[0], 'utf-8');
+    const path = require('path');
+    const title = path.parse(filePaths[0]).name;
+    return { title, content: raw };
+  } catch (err) {
+    throw new Error('Could not read Markdown file: ' + err.message);
+  }
+});

@@ -11,7 +11,13 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet" />
 
   <link href="https://cdn.jsdelivr.net/npm/quill@2.0.2/dist/quill.snow.css" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/@highlightjs/cdn-assets@11.8.0/styles/atom-one-dark.css" />
   <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+  <script src="https://unpkg.com/@highlightjs/cdn-assets@11.8.0/highlight.min.js"></script>
+  <script src="https://unpkg.com/fabric@5.3.0/dist/fabric.min.js"></script>
+  <script src="https://unpkg.com/vis-network@9.1.9/dist/vis-network.min.js"></script>
+  <script src="https://unpkg.com/marked@9.1.6/marked.min.js"></script>
+  <script src="https://unpkg.com/turndown@7.1.2/dist/turndown.js"></script>
 
   <link rel="stylesheet" href="styles/main.css" />
   <link rel="stylesheet" href="styles/titlebar.css" />
@@ -54,6 +60,9 @@
         </div>
         <div id="sidebar-actions">
           <button id="btn-search" class="icon-btn" title="Search (Ctrl+K)"><i data-lucide="search"></i></button>
+          <button id="btn-daily-note" class="icon-btn" title="Today's Note"><i data-lucide="calendar"></i></button>
+          <button id="btn-templates" class="icon-btn" title="Templates"><i data-lucide="layout-template"></i></button>
+          <button id="btn-import-md" class="icon-btn" title="Import Markdown"><i data-lucide="file-down"></i></button>
           <button id="btn-new-folder" class="icon-btn" title="New Folder"><i data-lucide="folder-plus"></i></button>
           <button id="btn-new-page" class="icon-btn" title="New Page (Ctrl+N)"><i data-lucide="plus"></i></button>
         </div>
@@ -75,6 +84,9 @@
         </button>
         <button id="btn-import-backup" class="sidebar-footer-btn" title="Import offline backup JSON">
           <i data-lucide="upload"></i><span>Import Backup</span>
+        </button>
+        <button id="btn-graph-view" class="sidebar-footer-btn" title="Graph View">
+          <i data-lucide="git-merge"></i><span>Graph View</span>
         </button>
         <button id="btn-trash" class="sidebar-footer-btn">
           <i data-lucide="trash-2"></i><span>Trash</span>
@@ -107,6 +119,15 @@
             <i data-lucide="plus"></i> Create a Page
           </button>
         </div>
+      </div>
+
+      <!-- Graph View -->
+      <div id="graph-view" class="hidden">
+        <div id="graph-header">
+          <h2><i data-lucide="git-merge"></i> Knowledge Graph</h2>
+          <button id="btn-close-graph" class="icon-btn"><i data-lucide="x"></i></button>
+        </div>
+        <div id="graph-container"></div>
       </div>
 
       <!-- Editor area -->
@@ -205,7 +226,9 @@
                 <line x1="6" y1="12" x2="12" y2="15"/>
                 <line x1="18" y1="12" x2="12" y2="15"/>
               </svg>
-              <span>Diagram</span>
+            </button>
+            <button id="btn-insert-sketch" class="toolbar-diagram-btn" title="Insert Sketch">
+              <i data-lucide="pen-tool" style="width: 15px; height: 15px;"></i>
             </button>
           </span>
         </div>
@@ -222,6 +245,11 @@
             </div>
             <ul id="outline-list"></ul>
           </div>
+        </div>
+
+        <div id="backlinks-section" class="hidden">
+          <h4><i data-lucide="link"></i> Backlinks</h4>
+          <ul id="backlinks-list"></ul>
         </div>
 
         <div id="editor-footer">
@@ -264,6 +292,70 @@
     <div id="emoji-grid"></div>
   </div>
 
+  <!-- ─── Templates Modal ─────────────────────────────────── -->
+  <div id="templates-overlay" class="hidden">
+    <div id="templates-modal">
+      <div id="templates-header">
+        <h3><i data-lucide="layout-template"></i> Choose a Template</h3>
+        <button id="btn-close-templates" class="icon-btn"><i data-lucide="x"></i></button>
+      </div>
+      <div id="templates-list">
+        <button class="template-btn" data-template="blank">
+          <div class="template-icon"><i data-lucide="file"></i></div>
+          <div class="template-info">
+            <div class="template-name">Blank Page</div>
+            <div class="template-desc">Start fresh with an empty page.</div>
+          </div>
+        </button>
+        <button class="template-btn" data-template="meeting">
+          <div class="template-icon"><i data-lucide="users"></i></div>
+          <div class="template-info">
+            <div class="template-name">Meeting Notes</div>
+            <div class="template-desc">Agenda, attendees, and action items.</div>
+          </div>
+        </button>
+        <button class="template-btn" data-template="journal">
+          <div class="template-icon"><i data-lucide="book"></i></div>
+          <div class="template-info">
+            <div class="template-name">Daily Journal</div>
+            <div class="template-desc">Reflections, gratitudes, and daily logs.</div>
+          </div>
+        </button>
+        <button class="template-btn" data-template="bug">
+          <div class="template-icon"><i data-lucide="bug"></i></div>
+          <div class="template-info">
+            <div class="template-name">Bug Report</div>
+            <div class="template-desc">Steps to reproduce, expected vs actual behavior.</div>
+          </div>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── Sketch Modal ────────────────────────────────────── -->
+  <div id="sketch-overlay" class="hidden">
+    <div id="sketch-modal">
+      <div id="sketch-header">
+        <h3><i data-lucide="pen-tool"></i> Whiteboard Sketch</h3>
+        <div class="sketch-tools">
+          <button id="sketch-color-black" class="color-btn active" style="background: #000;"></button>
+          <button id="sketch-color-red" class="color-btn" style="background: #ef4444;"></button>
+          <button id="sketch-color-blue" class="color-btn" style="background: #3b82f6;"></button>
+          <button id="sketch-color-green" class="color-btn" style="background: #10b981;"></button>
+          <div style="width: 1px; height: 16px; background: var(--border); margin: 0 4px;"></div>
+          <button id="btn-sketch-clear" class="icon-btn" title="Clear Canvas"><i data-lucide="trash-2"></i></button>
+        </div>
+      </div>
+      <div id="sketch-canvas-container">
+        <canvas id="sketch-canvas" width="600" height="400"></canvas>
+      </div>
+      <div id="sketch-footer">
+        <button id="btn-sketch-cancel" class="danger-btn">Cancel</button>
+        <button id="btn-sketch-save" class="primary-btn"><i data-lucide="check"></i> Insert Sketch</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ─── Page Context Menu ─────────────────────────────── -->
   <div id="context-menu" class="hidden">
     <ul>
@@ -272,6 +364,9 @@
       <li id="ctx-bookmark"><i data-lucide="pin"></i> Pin to Favorites</li>
       <li id="ctx-duplicate"><i data-lucide="copy"></i> Duplicate</li>
       <li id="ctx-move-to-folder"><i data-lucide="folder"></i> Move to Folder</li>
+      <li class="divider"></li>
+      <li id="ctx-export-md"><i data-lucide="file-text"></i> Export as Markdown</li>
+      <li id="ctx-export-pdf"><i data-lucide="file-type-2"></i> Export to PDF</li>
       <li class="divider"></li>
       <li id="ctx-delete" class="danger"><i data-lucide="trash-2"></i> Move to Trash</li>
     </ul>
