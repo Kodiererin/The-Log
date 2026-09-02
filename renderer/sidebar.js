@@ -1,0 +1,515 @@
+/* ─────────────────────────────────────────────────────────────
+   SIDEBAR.JS — Page List, Folders, Drag-and-Drop, Context Menu,
+                Inline Rename, Bookmarks, Custom Icons
+   ───────────────────────────────────────────────────────────── */
+
+'use strict';
+
+const SidebarModule = (() => {
+  let contextTarget = null;
+
+  // ── Render full sidebar ────────────────────────────────────
+  function render() {
+    const list    = document.getElementById('pages-list');
+    const bmList  = document.getElementById('bookmarks-list');
+    const bmLabel = document.getElementById('bookmarks-section-label');
+    const pages   = App.state.pages;
+
+    list.innerHTML  = '';
+    bmList.innerHTML = '';
+
+    // Render bookmarks section
+    const bookmarked = pages.filter(p => p.bookmarked);
+    if (bookmarked.length > 0) {
+      bmLabel.style.display = 'flex';
+      bookmarked.forEach(page => bmList.appendChild(createPageItem(page, true)));
+    } else {
+      bmLabel.style.display = 'none';
+    }
+
+    // Render all pages (folders first, then ungrouped)
+    if (pages.length === 0) {
+      const empty = document.createElement('li');
+      empty.className = 'nav-section-label';
+      Object.assign(empty.style, {
+        fontWeight: '400', color: 'var(--text-muted)',
+        textTransform: 'none', letterSpacing: 'normal',
+      });
+      empty.textContent = 'No pages yet. Create one!';
+      list.appendChild(empty);
+    } else {
+      const folderMap = {};
+      App.state.folders.forEach(f => {
+        folderMap[f.id] = { id: f.id, name: f.name, icon: f.icon || '📁', pages: [] };
+      });
+
+      const ungrouped = [];
+
+      pages.forEach(page => {
+        if (page.folderId && folderMap[page.folderId]) {
+          folderMap[page.folderId].pages.push(page);
+        } else {
+          ungrouped.push(page);
+        }
+      });
+
+      Object.values(folderMap).forEach(folder => {
+        const folderEl = createFolderItem(folder.id, folder.name, folder.pages, folder.icon);
+        list.appendChild(folderEl);
+      });
+
+      ungrouped.forEach(page => list.appendChild(createPageItem(page, false)));
+    }
+
+    initRootDropZone(list);
+    setActive(App.state.activePage);
+    App.refreshIcons();
+  }
+
+  function initRootDropZone(listEl) {
+    listEl.addEventListener('dragover', (e) => {
+      if (e.dataTransfer.types.includes('text/sidebar-page-id')) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+      }
+    });
+
+    listEl.addEventListener('drop', (e) => {
+      if (e.target.closest('.folder-header') || e.target.closest('.folder-pages')) return;
+      const pageId = e.dataTransfer.getData('text/sidebar-page-id');
+      if (pageId) {
+        e.preventDefault();
+        App.movePageToFolder(pageId, null);
+      }
+    });
+  }
+
+  // ── Build a folder list item ────────────────────────────────
+  function createFolderItem(folderId, folderName, pages, folderIcon = '📁') {
+    const wrapper = document.createElement('li');
+    wrapper.className = 'folder-item';
+    wrapper.dataset.folderId = folderId;
+
+    const collapsed = App.state.collapsedFolders && App.state.collapsedFolders.has(folderId);
+
+    wrapper.innerHTML = `
+      <div class="folder-header" data-folder-id="${folderId}">
+        <span class="folder-chevron ${collapsed ? 'collapsed' : ''}">
+          <i data-lucide="chevron-down"></i>
+        </span>
+        <span class="folder-icon" title="Click to change folder icon">${escapeHtml(folderIcon)}</span>
+        <span class="folder-name">${escapeHtml(folderName)}</span>
+        <div class="folder-header-actions">
+          <button class="folder-add-page-btn" data-folder-id="${folderId}" title="New page in folder">
+            <i data-lucide="plus"></i>
+          </button>
+          <button class="folder-menu-btn" data-folder-id="${folderId}" title="Folder options">
+            <i data-lucide="more-horizontal"></i>
+          </button>
+        </div>
+      </div>
+      <ul class="folder-pages ${collapsed ? 'hidden' : ''}"></ul>
+    `;
+
+    const folderHeader = wrapper.querySelector('.folder-header');
+
+    // Click icon to pick folder icon
+    wrapper.querySelector('.folder-icon').addEventListener('click', (e) => {
+      e.stopPropagation();
+      App.openEmojiPicker(e.currentTarget, (emoji) => {
+        App.updateFolderIcon(folderId, emoji);
+      });
+    });
+
+    // Toggle collapse
+    folderHeader.addEventListener('click', (e) => {
+      if (e.target.closest('.folder-add-page-btn') || e.target.closest('.folder-menu-btn') || e.target.closest('.folder-icon')) return;
+      toggleFolder(folderId, wrapper);
+    });
+
+    // Add page inside folder button
+    wrapper.querySelector('.folder-add-page-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      App.createPageInFolder(folderId);
+    });
+
+    // Folder options menu button
+    wrapper.querySelector('.folder-menu-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      showFolderContextMenu(e, folderId, folderName);
+    });
+
+    // Drag & Drop target for Folders
+    folderHeader.addEventListener('dragover', (e) => {
+      if (!e.dataTransfer.types.includes('text/sidebar-page-id')) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      folderHeader.classList.add('drag-target-folder');
+    });
+
+    folderHeader.addEventListener('dragleave', (e) => {
+      if (!folderHeader.contains(e.relatedTarget)) {
+        folderHeader.classList.remove('drag-target-folder');
+      }
+    });
+
+    folderHeader.addEventListener('drop', (e) => {
+      e.preventDefault();
+      folderHeader.classList.remove('drag-target-folder');
+      const pageId = e.dataTransfer.getData('text/sidebar-page-id');
+      if (pageId) {
+        App.movePageToFolder(pageId, folderId);
+      }
+    });
+
+    const pagesList = wrapper.querySelector('.folder-pages');
+
+    pagesList.addEventListener('dragover', (e) => {
+      if (e.dataTransfer.types.includes('text/sidebar-page-id')) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        folderHeader.classList.add('drag-target-folder');
+      }
+    });
+
+    pagesList.addEventListener('dragleave', (e) => {
+      if (!wrapper.contains(e.relatedTarget)) {
+        folderHeader.classList.remove('drag-target-folder');
+      }
+    });
+
+    pagesList.addEventListener('drop', (e) => {
+      e.preventDefault();
+      folderHeader.classList.remove('drag-target-folder');
+      const pageId = e.dataTransfer.getData('text/sidebar-page-id');
+      if (pageId) {
+        App.movePageToFolder(pageId, folderId);
+      }
+    });
+
+    pages.forEach(page => {
+      const li = createPageItem(page, false);
+      li.classList.add('folder-child');
+      pagesList.appendChild(li);
+    });
+
+    return wrapper;
+  }
+
+  function toggleFolder(folderId, wrapper) {
+    if (!App.state.collapsedFolders) App.state.collapsedFolders = new Set();
+    const chevron   = wrapper.querySelector('.folder-chevron');
+    const pagesList = wrapper.querySelector('.folder-pages');
+    const isCollapsed = App.state.collapsedFolders.has(folderId);
+
+    if (isCollapsed) {
+      App.state.collapsedFolders.delete(folderId);
+      chevron.classList.remove('collapsed');
+      pagesList.classList.remove('hidden');
+    } else {
+      App.state.collapsedFolders.add(folderId);
+      chevron.classList.add('collapsed');
+      pagesList.classList.add('hidden');
+    }
+  }
+
+  function showFolderContextMenu(e, folderId, folderName) {
+    const menu = document.getElementById('folder-context-menu');
+    if (!menu) return;
+    menu.dataset.folderId = folderId;
+    menu.classList.remove('hidden');
+    const x = Math.min(e.clientX, window.innerWidth - 200);
+    const y = Math.min(e.clientY, window.innerHeight - 140);
+    menu.style.left = x + 'px';
+    menu.style.top  = y + 'px';
+    App.refreshIcons();
+  }
+
+  // ── Build a single page list item ─────────────────────────
+  function createPageItem(page, isBookmarkPane) {
+    const li = document.createElement('li');
+    li.className = 'page-item';
+    li.dataset.id = page.id;
+    if (isBookmarkPane) li.dataset.pane = 'bookmark';
+
+    li.draggable = true;
+
+    li.addEventListener('dragstart', (e) => {
+      e.dataTransfer.setData('text/sidebar-page-id', page.id);
+      e.dataTransfer.setData('text/plain', page.id);
+      e.dataTransfer.effectAllowed = 'move';
+      li.classList.add('dragging-page');
+    });
+
+    li.addEventListener('dragend', () => {
+      li.classList.remove('dragging-page');
+      document.querySelectorAll('.drag-target-folder').forEach(el => el.classList.remove('drag-target-folder'));
+    });
+
+    let tagHtml = '';
+    if (page.tags && page.tags.length > 0) {
+      tagHtml = `<span class="page-item-tags">`;
+      page.tags.slice(0, 2).forEach(tag => {
+        tagHtml += `<span class="page-tag-pill">${escapeHtml(tag)}</span>`;
+      });
+      tagHtml += `</span>`;
+    }
+
+    const starIcon = page.bookmarked
+      ? `<span class="page-bookmark-star active" title="Remove bookmark">★</span>`
+      : '';
+
+    li.innerHTML = `
+      <span class="page-item-icon" title="Click to change icon">${page.icon || '📄'}</span>
+      <span class="page-item-title">${escapeHtml(page.title || 'Untitled')}</span>
+      ${tagHtml}
+      ${starIcon}
+      <button class="page-item-menu" data-id="${page.id}" title="More options">
+        <i data-lucide="more-horizontal"></i>
+      </button>
+    `;
+
+    // Click icon directly on page item to pick new icon
+    li.querySelector('.page-item-icon').addEventListener('click', (e) => {
+      e.stopPropagation();
+      App.openEmojiPicker(e.currentTarget, (emoji) => {
+        App.updatePage(page.id, { icon: emoji });
+        if (App.state.activePage === page.id) {
+          const display = document.getElementById('page-icon-display');
+          if (display) display.textContent = emoji;
+        }
+        render();
+      });
+    });
+
+    li.addEventListener('click', (e) => {
+      if (e.target.closest('.page-item-menu')) return;
+      if (e.target.closest('.page-bookmark-star')) return;
+      if (e.target.closest('.page-item-icon')) return;
+      if (li.classList.contains('renaming')) return;
+      App.navigateToPage(page.id);
+    });
+
+    const star = li.querySelector('.page-bookmark-star');
+    if (star) {
+      star.addEventListener('click', (e) => {
+        e.stopPropagation();
+        App.toggleBookmark(page.id);
+      });
+    }
+
+    li.querySelector('.page-item-menu').addEventListener('click', (e) => {
+      e.stopPropagation();
+      showContextMenu(e, page.id);
+    });
+
+    li.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      showContextMenu(e, page.id);
+    });
+
+    return li;
+  }
+
+  function setActive(id) {
+    document.querySelectorAll('.page-item').forEach(item => {
+      item.classList.toggle('active', item.dataset.id === id);
+    });
+  }
+
+  function updatePageTitle(pageId, newTitle) {
+    document.querySelectorAll(`.page-item[data-id="${pageId}"] .page-item-title`).forEach(el => {
+      el.textContent = newTitle || 'Untitled';
+    });
+  }
+
+  function showContextMenu(e, pageId) {
+    contextTarget = pageId;
+    const menu = document.getElementById('context-menu');
+    menu.classList.remove('hidden');
+
+    const page = App.getPage(pageId);
+    const bmItem = document.getElementById('ctx-bookmark');
+    if (page && page.bookmarked) {
+      bmItem.innerHTML = '<i data-lucide="bookmark-x"></i> Remove Bookmark';
+    } else {
+      bmItem.innerHTML = '<i data-lucide="bookmark"></i> Bookmark';
+    }
+
+    const x = Math.min(e.clientX, window.innerWidth  - 210);
+    const y = Math.min(e.clientY, window.innerHeight - 210);
+    menu.style.left = x + 'px';
+    menu.style.top  = y + 'px';
+    App.refreshIcons();
+  }
+
+  function startRename(pageId) {
+    const li = document.querySelector(`#pages-list .page-item[data-id="${pageId}"]`)
+             || document.querySelector(`#bookmarks-list .page-item[data-id="${pageId}"]`);
+    if (!li) return;
+
+    const titleSpan = li.querySelector('.page-item-title');
+    const page = App.getPage(pageId);
+    if (!page) return;
+
+    li.classList.add('renaming');
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'rename-input';
+    input.value = page.title || '';
+    input.placeholder = 'Untitled';
+
+    li.insertBefore(input, titleSpan.nextSibling);
+    input.focus();
+    input.select();
+
+    const finish = () => {
+      const newTitle = input.value.trim();
+      App.updatePage(pageId, { title: newTitle });
+      li.classList.remove('renaming');
+      titleSpan.textContent = newTitle || 'Untitled';
+      input.remove();
+
+      if (App.state.activePage === pageId) {
+        const titleInput = document.getElementById('page-title');
+        if (titleInput) titleInput.value = newTitle;
+      }
+      updatePageTitle(pageId, newTitle);
+    };
+
+    input.addEventListener('blur', finish);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); finish(); }
+      if (e.key === 'Escape') { li.classList.remove('renaming'); input.remove(); }
+    });
+  }
+
+  function init() {
+    render();
+
+    document.getElementById('ctx-rename').addEventListener('click', () => {
+      document.getElementById('context-menu').classList.add('hidden');
+      if (contextTarget) startRename(contextTarget);
+    });
+
+    document.getElementById('ctx-icon').addEventListener('click', () => {
+      document.getElementById('context-menu').classList.add('hidden');
+      if (!contextTarget) return;
+      const targetEl = document.querySelector(`.page-item[data-id="${contextTarget}"] .page-item-icon`);
+      if (targetEl) {
+        App.openEmojiPicker(targetEl, (emoji) => {
+          App.updatePage(contextTarget, { icon: emoji });
+          if (App.state.activePage === contextTarget) {
+            const display = document.getElementById('page-icon-display');
+            if (display) display.textContent = emoji;
+          }
+          render();
+        });
+      }
+    });
+
+    document.getElementById('ctx-bookmark').addEventListener('click', () => {
+      document.getElementById('context-menu').classList.add('hidden');
+      if (contextTarget) App.toggleBookmark(contextTarget);
+    });
+
+    document.getElementById('ctx-duplicate').addEventListener('click', () => {
+      document.getElementById('context-menu').classList.add('hidden');
+      if (contextTarget) { App.duplicatePage(contextTarget); render(); }
+    });
+
+    document.getElementById('ctx-move-to-folder').addEventListener('click', () => {
+      document.getElementById('context-menu').classList.add('hidden');
+      if (contextTarget) showMoveFolderDialog(contextTarget);
+    });
+
+    document.getElementById('ctx-delete').addEventListener('click', () => {
+      document.getElementById('context-menu').classList.add('hidden');
+      if (!contextTarget) return;
+
+      const wasActive = App.state.activePage === contextTarget;
+      App.deletePage(contextTarget);
+      render();
+
+      if (wasActive) {
+        App.state.activePage = null;
+        if (App.state.pages.length > 0) {
+          App.navigateToPage(App.state.pages[0].id);
+        } else {
+          App.showView('empty');
+        }
+      }
+      contextTarget = null;
+    });
+
+    const folderMenu = document.getElementById('folder-context-menu');
+    if (folderMenu) {
+      document.getElementById('ctx-folder-rename').addEventListener('click', () => {
+        const fid = folderMenu.dataset.folderId;
+        folderMenu.classList.add('hidden');
+        if (fid) startFolderRename(fid);
+      });
+
+      document.getElementById('ctx-folder-icon').addEventListener('click', () => {
+        const fid = folderMenu.dataset.folderId;
+        folderMenu.classList.add('hidden');
+        if (!fid) return;
+        const targetEl = document.querySelector(`.folder-item[data-folder-id="${fid}"] .folder-icon`);
+        if (targetEl) {
+          App.openEmojiPicker(targetEl, (emoji) => App.updateFolderIcon(fid, emoji));
+        }
+      });
+
+      document.getElementById('ctx-folder-delete').addEventListener('click', () => {
+        const fid = folderMenu.dataset.folderId;
+        folderMenu.classList.add('hidden');
+        if (fid) App.deleteFolder(fid);
+      });
+    }
+
+    App.refreshIcons();
+  }
+
+  function showMoveFolderDialog(pageId) {
+    App.openMoveFolderDialog(pageId);
+  }
+
+  function startFolderRename(folderId) {
+    const header = document.querySelector(`.folder-item[data-folder-id="${folderId}"] .folder-name`);
+    if (!header) return;
+    const originalText = header.textContent;
+
+    header.contentEditable = 'true';
+    header.focus();
+
+    const range = document.createRange();
+    range.selectNodeContents(header);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+
+    const finish = () => {
+      header.contentEditable = 'false';
+      const newName = header.textContent.trim() || 'Folder';
+      header.textContent = newName;
+      App.renameFolderById(folderId, newName);
+    };
+
+    header.addEventListener('blur', finish, { once: true });
+    header.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); header.blur(); }
+      if (e.key === 'Escape') { header.textContent = originalText; header.blur(); }
+    }, { once: true });
+  }
+
+  function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.appendChild(document.createTextNode(str));
+    return div.innerHTML;
+  }
+
+  return { init, render, setActive, startRename, startFolderRename, updatePageTitle };
+})();
+
+window.SidebarModule = SidebarModule;

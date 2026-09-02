@@ -1,0 +1,106 @@
+const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const Store = require('electron-store');
+
+const store = new Store();
+
+let mainWindow;
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1280,
+    height: 820,
+    minWidth: 800,
+    minHeight: 600,
+    frame: false,
+    titleBarStyle: 'hidden',
+    backgroundColor: '#0f0f0f',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+    show: false,
+    icon: path.join(__dirname, 'assets', 'icon.png'),
+  });
+
+  mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+
+  mainWindow.once('ready-to-show', () => {
+    mainWindow.show();
+  });
+
+  mainWindow.on('maximize', () => {
+    mainWindow.webContents.send('window-state-changed', 'maximized');
+  });
+
+  mainWindow.on('unmaximize', () => {
+    mainWindow.webContents.send('window-state-changed', 'normal');
+  });
+}
+
+app.whenReady().then(() => {
+  createWindow();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
+
+// ─── IPC: Window Controls ──────────────────────────────────────────────────
+ipcMain.on('window-minimize', () => mainWindow.minimize());
+ipcMain.on('window-maximize', () => {
+  if (mainWindow.isMaximized()) mainWindow.unmaximize();
+  else mainWindow.maximize();
+});
+ipcMain.on('window-close', () => mainWindow.close());
+
+// ─── IPC: Pages Storage ────────────────────────────────────────────────────
+ipcMain.handle('get-pages', () => store.get('pages', []));
+ipcMain.handle('save-pages', (_, pages) => { store.set('pages', pages); return true; });
+
+// ─── IPC: Trash Storage ────────────────────────────────────────────────────
+ipcMain.handle('get-trash', () => store.get('trash', []));
+ipcMain.handle('save-trash', (_, trash) => { store.set('trash', trash); return true; });
+
+// ─── IPC: Folders Storage ─────────────────────────────────────────────────
+ipcMain.handle('get-folders', () => store.get('folders', []));
+ipcMain.handle('save-folders', (_, folders) => { store.set('folders', folders); return true; });
+
+// ─── IPC: Settings Storage ─────────────────────────────────────────────────
+ipcMain.handle('get-settings', () => store.get('settings', { theme: 'dark', sidebarWidth: 260 }));
+ipcMain.handle('save-settings', (_, settings) => { store.set('settings', settings); return true; });
+
+// ─── IPC: Offline Backup Export & Import ──────────────────────────────────
+ipcMain.handle('export-backup', async (_, backupData) => {
+  const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+    title: 'Export Offline Backup',
+    defaultPath: `The-Logs-Backup-${new Date().toISOString().slice(0, 10)}.json`,
+    filters: [{ name: 'JSON Backup (*.json)', extensions: ['json'] }],
+  });
+
+  if (canceled || !filePath) return false;
+  fs.writeFileSync(filePath, JSON.stringify(backupData, null, 2), 'utf-8');
+  return true;
+});
+
+ipcMain.handle('import-backup', async () => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+    title: 'Import Offline Backup',
+    properties: ['openFile'],
+    filters: [{ name: 'JSON Backup (*.json)', extensions: ['json'] }],
+  });
+
+  if (canceled || !filePaths || filePaths.length === 0) return null;
+  try {
+    const raw = fs.readFileSync(filePaths[0], 'utf-8');
+    return JSON.parse(raw);
+  } catch (err) {
+    throw new Error('Could not read or parse backup file: ' + err.message);
+  }
+});

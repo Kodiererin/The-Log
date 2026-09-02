@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="The Logs — a beautiful note-taking and diagramming app." />
+  <title>The Logs</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet" />
+
+  <link href="https://cdn.jsdelivr.net/npm/quill@2.0.2/dist/quill.snow.css" rel="stylesheet" />
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+
+  <link rel="stylesheet" href="styles/main.css" />
+  <link rel="stylesheet" href="styles/titlebar.css" />
+  <link rel="stylesheet" href="styles/sidebar.css" />
+  <link rel="stylesheet" href="styles/editor.css" />
+  <link rel="stylesheet" href="styles/diagram.css" />
+</head>
+<body class="theme-dark">
+
+  <!-- ─── Custom Titlebar ────────────────────────────────── -->
+  <div id="titlebar">
+    <div id="titlebar-drag-region">
+      <div id="titlebar-logo">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
+          <polyline points="14 2 14 8 20 8"/>
+          <line x1="16" y1="13" x2="8" y2="13"/>
+          <line x1="16" y1="17" x2="8" y2="17"/>
+          <polyline points="10 9 9 9 8 9"/>
+        </svg>
+        <span>The Logs</span>
+      </div>
+    </div>
+    <div id="titlebar-controls">
+      <button id="btn-minimize" class="titlebar-btn" title="Minimize"><i data-lucide="minus"></i></button>
+      <button id="btn-maximize" class="titlebar-btn" title="Maximize"><i data-lucide="maximize-2"></i></button>
+      <button id="btn-close" class="titlebar-btn close-btn" title="Close"><i data-lucide="x"></i></button>
+    </div>
+  </div>
+
+  <!-- ─── App Layout ─────────────────────────────────────── -->
+  <div id="app-layout">
+
+    <!-- Sidebar -->
+    <aside id="sidebar">
+      <div id="sidebar-header">
+        <div id="workspace-name">
+          <span class="workspace-icon">📋</span>
+          <span class="workspace-label">The Logs</span>
+        </div>
+        <div id="sidebar-actions">
+          <button id="btn-search" class="icon-btn" title="Search (Ctrl+K)"><i data-lucide="search"></i></button>
+          <button id="btn-new-folder" class="icon-btn" title="New Folder"><i data-lucide="folder-plus"></i></button>
+          <button id="btn-new-page" class="icon-btn" title="New Page (Ctrl+N)"><i data-lucide="plus"></i></button>
+        </div>
+      </div>
+
+      <nav id="sidebar-nav">
+        <div class="nav-section-label" id="bookmarks-section-label" style="display:none;">
+          <i data-lucide="pin" style="width:10px;height:10px;margin-right:4px;"></i>
+          Pinned Notes
+        </div>
+        <ul id="bookmarks-list"></ul>
+        <div class="nav-section-label">Pages & Folders</div>
+        <ul id="pages-list"></ul>
+      </nav>
+
+      <div id="sidebar-footer">
+        <button id="btn-export-backup" class="sidebar-footer-btn" title="Export offline backup JSON">
+          <i data-lucide="download"></i><span>Export Backup</span>
+        </button>
+        <button id="btn-import-backup" class="sidebar-footer-btn" title="Import offline backup JSON">
+          <i data-lucide="upload"></i><span>Import Backup</span>
+        </button>
+        <button id="btn-trash" class="sidebar-footer-btn">
+          <i data-lucide="trash-2"></i><span>Trash</span>
+        </button>
+        <button id="btn-theme" class="sidebar-footer-btn">
+          <i data-lucide="moon"></i><span>Dark Mode</span>
+        </button>
+      </div>
+    </aside>
+
+    <div id="sidebar-resizer"></div>
+
+    <!-- Main Content Area -->
+    <main id="main-content">
+
+      <!-- Empty state -->
+      <div id="empty-state">
+        <div class="empty-state-inner">
+          <div class="empty-icon">
+            <svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2">
+              <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <line x1="8" y1="13" x2="16" y2="13"/>
+              <line x1="8" y1="17" x2="13" y2="17"/>
+            </svg>
+          </div>
+          <h2>Welcome to The Logs</h2>
+          <p>Select a page from the sidebar or create a new one to get started.</p>
+          <button id="btn-create-first" class="primary-btn">
+            <i data-lucide="plus"></i> Create a Page
+          </button>
+        </div>
+      </div>
+
+      <!-- Editor area -->
+      <div id="editor-area" class="hidden">
+        <div id="editor-header">
+          <div id="page-icon-btn" title="Click to change icon">
+            <span id="page-icon-display">📄</span>
+          </div>
+          <input id="page-title" type="text" placeholder="Untitled" spellcheck="false" />
+          <div id="editor-meta">
+            <button id="btn-focus-mode" class="icon-btn" title="Toggle Focus Mode">
+              <i data-lucide="maximize"></i>
+            </button>
+            <button id="btn-bookmark-page" class="icon-btn bookmark-toggle" title="Pin this note">
+              <i data-lucide="pin"></i>
+            </button>
+            <button id="btn-tags" class="icon-btn" title="Manage tags">
+              <i data-lucide="tag"></i>
+            </button>
+            <button id="btn-toggle-outline" class="icon-btn" title="Toggle Outline Panel">
+              <i data-lucide="list"></i>
+            </button>
+            <span id="autosave-indicator" class="save-idle">
+              <svg class="save-icon-spinner hidden" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
+              <svg class="save-icon-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+              <span class="save-label">Saved</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- Tag panel -->
+        <div id="tag-panel" class="hidden">
+          <div class="tag-panel-inner">
+            <div class="tag-panel-row">
+              <span class="tag-panel-label">Tags</span>
+              <div id="tag-list-current" class="tag-list-current"></div>
+              <input id="tag-input" class="tag-input" placeholder="Add tag… (Enter)" spellcheck="false" />
+            </div>
+            <div class="tag-panel-row">
+              <span class="tag-panel-label">Existing</span>
+              <div id="tag-list-suggest" class="tag-list-suggest"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Enhanced Quill toolbar -->
+        <div id="toolbar">
+          <span class="ql-formats">
+            <select class="ql-header">
+              <option value="1">Heading 1</option>
+              <option value="2">Heading 2</option>
+              <option value="3">Heading 3</option>
+              <option value="4">Heading 4</option>
+              <option selected>Normal</option>
+            </select>
+            <select class="ql-size">
+              <option value="small">Small</option>
+              <option selected>Normal</option>
+              <option value="large">Large</option>
+              <option value="huge">Huge</option>
+            </select>
+          </span>
+          <span class="ql-formats">
+            <button class="ql-bold" title="Bold"></button>
+            <button class="ql-italic" title="Italic"></button>
+            <button class="ql-underline" title="Underline"></button>
+            <button class="ql-strike" title="Strikethrough"></button>
+          </span>
+          <span class="ql-formats">
+            <select class="ql-color" title="Text Color"></select>
+            <select class="ql-background" title="Background Highlight"></select>
+          </span>
+          <span class="ql-formats">
+            <select class="ql-align" title="Text Alignment"></select>
+          </span>
+          <span class="ql-formats">
+            <button class="ql-list" value="ordered" title="Numbered list"></button>
+            <button class="ql-list" value="bullet" title="Bullet list"></button>
+            <button class="ql-list" value="check" title="Checklist"></button>
+            <button class="ql-blockquote" title="Blockquote"></button>
+            <button class="ql-code-block" title="Code block"></button>
+          </span>
+          <span class="ql-formats">
+            <button class="ql-link" title="Link"></button>
+            <button class="ql-image" title="Insert Image"></button>
+            <button class="ql-clean" title="Clear formatting"></button>
+          </span>
+          <span class="ql-formats toolbar-diagram-group">
+            <button id="btn-insert-diagram" class="toolbar-diagram-btn" title="Insert Diagram">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="6" height="6" rx="1"/>
+                <rect x="15" y="3" width="6" height="6" rx="1"/>
+                <rect x="9" y="15" width="6" height="6" rx="1"/>
+                <line x1="6" y1="9" x2="6" y2="12"/>
+                <line x1="18" y1="9" x2="18" y2="12"/>
+                <line x1="6" y1="12" x2="12" y2="15"/>
+                <line x1="18" y1="12" x2="12" y2="15"/>
+              </svg>
+              <span>Diagram</span>
+            </button>
+          </span>
+        </div>
+
+        <!-- Editor body: quill + outline panel -->
+        <div id="editor-body">
+          <div id="quill-editor"></div>
+          <div id="outline-panel" class="hidden">
+            <div id="outline-header">
+              <span>Outline</span>
+              <button id="btn-close-outline" class="icon-btn" title="Close outline">
+                <i data-lucide="x"></i>
+              </button>
+            </div>
+            <ul id="outline-list"></ul>
+          </div>
+        </div>
+
+        <div id="editor-footer">
+          <span id="word-count">0 words</span>
+          <span class="footer-divider">·</span>
+          <span id="char-count">0 characters</span>
+        </div>
+      </div>
+
+      <!-- Trash View -->
+      <div id="trash-view" class="hidden">
+        <div id="trash-header">
+          <h2><i data-lucide="trash-2"></i> Trash</h2>
+          <button id="btn-empty-trash" class="danger-btn">Empty Trash</button>
+        </div>
+        <ul id="trash-list"></ul>
+        <div id="trash-empty-state" class="hidden">
+          <i data-lucide="check-circle"></i>
+          <p>Trash is empty</p>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <!-- ─── Quick Search Modal ─────────────────────────────── -->
+  <div id="search-overlay" class="hidden">
+    <div id="search-modal">
+      <div id="search-input-wrap">
+        <i data-lucide="search"></i>
+        <input id="search-input" type="text" placeholder="Search pages, text contents, or #tag…" autocomplete="off" />
+        <kbd>ESC</kbd>
+      </div>
+      <div id="search-results"></div>
+    </div>
+  </div>
+
+  <!-- ─── Emoji Picker ─────────────────────────────────── -->
+  <div id="emoji-picker" class="hidden">
+    <div id="emoji-grid"></div>
+  </div>
+
+  <!-- ─── Page Context Menu ─────────────────────────────── -->
+  <div id="context-menu" class="hidden">
+    <ul>
+      <li id="ctx-rename"><i data-lucide="pencil"></i> Rename</li>
+      <li id="ctx-icon"><i data-lucide="smile"></i> Change Icon</li>
+      <li id="ctx-bookmark"><i data-lucide="pin"></i> Pin to Favorites</li>
+      <li id="ctx-duplicate"><i data-lucide="copy"></i> Duplicate</li>
+      <li id="ctx-move-to-folder"><i data-lucide="folder"></i> Move to Folder</li>
+      <li class="divider"></li>
+      <li id="ctx-delete" class="danger"><i data-lucide="trash-2"></i> Move to Trash</li>
+    </ul>
+  </div>
+
+  <!-- ─── Folder Context Menu ───────────────────────────── -->
+  <div id="folder-context-menu" class="hidden">
+    <ul>
+      <li id="ctx-folder-rename"><i data-lucide="pencil"></i> Rename Folder</li>
+      <li id="ctx-folder-icon"><i data-lucide="smile"></i> Change Icon</li>
+      <li id="ctx-folder-delete" class="danger"><i data-lucide="trash-2"></i> Delete Folder</li>
+    </ul>
+  </div>
+
+  <!-- ─── Diagram Editor Modal ──────────────────────────── -->
+  <div id="diagram-overlay" class="hidden">
+    <div id="diagram-modal">
+
+      <div id="diagram-modal-header">
+        <div id="diagram-title-wrap">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/>
+            <rect x="9" y="15" width="6" height="6" rx="1"/>
+            <line x1="6" y1="9" x2="6" y2="12"/><line x1="18" y1="9" x2="18" y2="12"/>
+            <line x1="6" y1="12" x2="12" y2="15"/><line x1="18" y1="12" x2="12" y2="15"/>
+          </svg>
+          <span>Insert Diagram</span>
+        </div>
+
+        <div id="diagram-tabs">
+          <button id="diagram-tab-gallery" class="diagram-tab active">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+            Gallery
+          </button>
+          <button id="diagram-tab-code" class="diagram-tab">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+            Code
+          </button>
+        </div>
+
+        <div id="diagram-modal-actions">
+          <select id="diagram-type-select" class="hidden">
+            <option value="flowchart">Flowchart</option>
+            <option value="sequenceDiagram">Sequence Diagram</option>
+            <option value="classDiagram">Class Diagram</option>
+            <option value="erDiagram">ER Diagram</option>
+            <option value="gantt">Gantt Chart</option>
+            <option value="stateDiagram-v2">State Diagram</option>
+            <option value="pie">Pie Chart</option>
+            <option value="mindmap">Mind Map</option>
+          </select>
+          <button id="btn-diagram-insert" class="primary-btn hidden">
+            <i data-lucide="plus-circle"></i> Insert
+          </button>
+          <button id="btn-diagram-close" class="icon-btn" title="Close">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+      </div>
+
+      <div id="diagram-modal-body">
+        <!-- Gallery Pane -->
+        <div id="diagram-gallery-pane">
+          <div class="pane-label">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+            Click to insert · Drag onto editor to drop at position
+          </div>
+          <div id="diagram-gallery-grid"></div>
+        </div>
+
+        <!-- Code Pane -->
+        <div id="diagram-code-pane" class="hidden">
+          <div class="pane-label">Mermaid Code</div>
+          <textarea id="diagram-code-input" spellcheck="false" placeholder="Type your Mermaid diagram code here…"></textarea>
+        </div>
+
+        <!-- Preview Pane -->
+        <div id="diagram-preview-pane" class="hidden">
+          <div class="pane-label">
+            Preview
+            <span id="diagram-error-badge" class="hidden">Error</span>
+          </div>
+          <div id="diagram-preview-area"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="https://cdn.jsdelivr.net/npm/quill@2.0.2/dist/quill.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+  <script src="app.js"></script>
+  <script src="sidebar.js"></script>
+  <script src="editor.js"></script>
+  <script src="search.js"></script>
+  <script src="diagram.js"></script>
+  <script src="outline.js"></script>
+</body>
+</html>

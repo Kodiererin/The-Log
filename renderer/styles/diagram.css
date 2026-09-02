@@ -1,0 +1,444 @@
+/* ─────────────────────────────────────────────────────────────
+   DIAGRAM.CSS — Diagram Editor Modal (Gallery + Code tabs)
+   ───────────────────────────────────────────────────────────── */
+
+/* ── Overlay ──────────────────────────────────────────────── */
+#diagram-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(8px);
+  z-index: 9990;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  animation: fadeIn 0.16s ease;
+}
+
+/* ── Modal ─────────────────────────────────────────────────── */
+#diagram-modal {
+  width: 100%;
+  max-width: 980px;
+  height: 640px;
+  max-height: calc(100vh - 72px);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-xl), 0 0 0 1px rgba(108,140,247,0.08);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: popIn 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* ── Header ────────────────────────────────────────────────── */
+#diagram-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  background: var(--bg-overlay);
+}
+
+#diagram-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  flex-shrink: 0;
+}
+
+#diagram-title-wrap svg { color: var(--accent); flex-shrink: 0; }
+
+/* ── Tab Switcher ──────────────────────────────────────────── */
+#diagram-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 3px;
+}
+
+.diagram-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  font-family: var(--font);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  background: transparent;
+  border: none;
+  border-radius: calc(var(--radius-md) - 2px);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.diagram-tab:hover { color: var(--text-secondary); }
+
+.diagram-tab.active {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+}
+
+.diagram-tab svg { opacity: 0.7; }
+.diagram-tab.active svg { opacity: 1; color: var(--accent); }
+
+/* ── Modal Actions ─────────────────────────────────────────── */
+#diagram-modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Type select (code tab only) */
+#diagram-type-select {
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-family: var(--font);
+  font-size: 12.5px;
+  padding: 5px 10px;
+  cursor: pointer;
+  outline: none;
+  transition: border-color var(--transition-fast);
+}
+
+#diagram-type-select:hover,
+#diagram-type-select:focus { border-color: var(--accent); }
+
+#diagram-type-select option {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+
+/* Insert button — compact version in header */
+#btn-diagram-insert {
+  padding: 6px 14px !important;
+  font-size: 13px !important;
+  gap: 6px !important;
+  position: relative;
+  min-width: 80px;
+}
+
+#btn-diagram-insert .btn-insert-spinner {
+  display: flex;
+  align-items: center;
+}
+
+#btn-diagram-insert.loading .btn-insert-label { opacity: 0; }
+#btn-diagram-insert.loading .btn-insert-spinner { display: flex !important; }
+#btn-diagram-insert.loading .btn-insert-spinner i {
+  animation: spinIcon 0.8s linear infinite;
+}
+
+@keyframes spinIcon {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+/* ── Modal Body ─────────────────────────────────────────────── */
+#diagram-modal-body {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}
+
+/* Shared pane styles */
+#diagram-gallery-pane,
+#diagram-code-pane,
+#diagram-preview-pane {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+#diagram-code-pane {
+  border-right: 1px solid var(--border);
+  max-width: 50%;
+}
+
+.pane-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 16px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  background: var(--bg-overlay);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  user-select: none;
+}
+
+/* ── Gallery Pane ───────────────────────────────────────────── */
+#diagram-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  padding: 16px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+/* Gallery card */
+.diagram-gallery-card {
+  background: var(--bg-overlay);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-lg);
+  cursor: grab;
+  transition:
+    border-color var(--transition-fast),
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast),
+    background var(--transition-fast);
+  overflow: hidden;
+  user-select: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.diagram-gallery-card:hover {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(108,140,247,0.18);
+  background: var(--bg-hover);
+}
+
+.diagram-gallery-card:active {
+  cursor: grabbing;
+  transform: translateY(0) scale(0.97);
+}
+
+.diagram-gallery-card.dragging {
+  opacity: 0.45;
+  transform: scale(0.95);
+}
+
+/* Card preview area */
+.gallery-card-preview {
+  height: 110px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  overflow: hidden;
+  background: var(--bg-base);
+  border-bottom: 1px solid var(--border);
+}
+
+.gallery-card-preview svg {
+  max-width: 100%;
+  max-height: 100px;
+  height: auto;
+}
+
+.gallery-card-placeholder {
+  font-size: 32px;
+  opacity: 0.5;
+  animation: pulse 2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 0.4; transform: scale(1); }
+  50%       { opacity: 0.7; transform: scale(1.05); }
+}
+
+/* Card label */
+.gallery-card-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.gallery-drag-hint {
+  font-size: 13px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+  cursor: grab;
+  letter-spacing: 1px;
+}
+
+/* ── Custom drag ghost ──────────────────────────────────────── */
+.diagram-drag-ghost {
+  position: fixed;
+  top: -999px;
+  left: -999px;
+  background: var(--accent);
+  color: #fff;
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px 14px;
+  border-radius: var(--radius-md);
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 99999;
+}
+
+/* ── Drop zone overlay in the editor ────────────────────────── */
+#editor-body.diagram-drop-active {
+  outline: 2.5px dashed var(--accent);
+  outline-offset: -4px;
+  border-radius: var(--radius-md);
+}
+
+#editor-body.diagram-drop-active::after {
+  content: '📊 Drop diagram here';
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-dim);
+  border-radius: var(--radius-md);
+  pointer-events: none;
+  z-index: 10;
+  letter-spacing: 0.01em;
+}
+
+/* ── Code textarea ──────────────────────────────────────────── */
+#diagram-code-input {
+  flex: 1;
+  resize: none;
+  background: var(--bg-base);
+  border: none;
+  outline: none;
+  color: var(--text-primary);
+  font-family: 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+  font-size: 13px;
+  line-height: 1.7;
+  padding: 14px 18px;
+  overflow-y: auto;
+  caret-color: var(--accent);
+  tab-size: 2;
+  -moz-tab-size: 2;
+}
+
+#diagram-code-input::placeholder {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+/* ── Preview area ───────────────────────────────────────────── */
+#diagram-preview-area {
+  flex: 1;
+  padding: 16px 20px;
+  overflow: auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+#diagram-preview-area svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.diagram-empty-hint {
+  color: var(--text-muted);
+  font-size: 13px;
+  text-align: center;
+  margin-top: 60px;
+  font-style: italic;
+}
+
+.diagram-error-msg {
+  color: var(--danger);
+  font-size: 13px;
+  background: var(--danger-dim);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-md);
+  padding: 14px 18px;
+  margin-top: 20px;
+  line-height: 1.6;
+}
+
+/* Error badge */
+#diagram-error-badge {
+  background: var(--danger);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 99px;
+  letter-spacing: 0.05em;
+}
+
+/* ── Toolbar diagram button ─────────────────────────────────── */
+.toolbar-diagram-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  height: 26px !important;
+  padding: 0 10px !important;
+  background: var(--accent-dim) !important;
+  border: 1px solid var(--accent) !important;
+  border-radius: var(--radius-sm) !important;
+  color: var(--accent) !important;
+  font-family: var(--font) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  cursor: pointer !important;
+  transition: background var(--transition-fast), color var(--transition-fast), transform var(--transition-fast) !important;
+  white-space: nowrap !important;
+  width: auto !important;
+}
+
+.toolbar-diagram-btn:hover {
+  background: var(--accent) !important;
+  color: #fff !important;
+  transform: translateY(-1px) !important;
+}
+
+.toolbar-diagram-btn:active { transform: translateY(0) !important; }
+.toolbar-diagram-btn svg { flex-shrink: 0; }
+
+/* ── Diagrams inserted in editor ─────────────────────────────── */
+.ql-editor .diagram-block {
+  margin: 20px 0;
+  padding: 20px 16px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.ql-editor .diagram-block:hover {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-dim);
+}
+
+.ql-editor .diagram-block svg {
+  max-width: 100%;
+  height: auto;
+}

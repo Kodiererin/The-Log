@@ -1,0 +1,86 @@
+/* ─────────────────────────────────────────────────────────────
+   TITLEBAR.CSS — Custom Frameless Window Titlebar
+   ───────────────────────────────────────────────────────────── */
+
+#titlebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--titlebar-height);
+  background: var(--titlebar-bg);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 10000;
+  border-bottom: 1px solid var(--border-subtle);
+  user-select: none;
+}
+
+#titlebar-drag-region {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
+#titlebar-logo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  pointer-events: none;
+}
+
+#titlebar-logo svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+#titlebar-logo span {
+  letter-spacing: 0.3px;
+}
+
+/* ── Window Control Buttons ────────────────────────────────── */
+#titlebar-controls {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+.titlebar-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+  border-radius: 0;
+}
+
+.titlebar-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.titlebar-btn.close-btn:hover {
+  background: #c42b1c;
+  color: #ffffff;
+}
+
+.titlebar-btn svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2;
+}
