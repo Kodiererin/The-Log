@@ -6,18 +6,26 @@
   <meta name="description" content="The Logs — a beautiful note-taking and diagramming app." />
   <title>The Logs</title>
 
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet" />
+  <!-- Local Inter font — no network needed -->
+  <style>
+    @font-face {
+      font-family: 'Inter';
+      src: url('fonts/inter-variable.woff2') format('woff2');
+      font-weight: 100 900;
+      font-style: normal;
+      font-display: swap;
+    }
+  </style>
 
-  <link href="https://cdn.jsdelivr.net/npm/quill@2.0.2/dist/quill.snow.css" rel="stylesheet" />
-  <link rel="stylesheet" href="https://unpkg.com/@highlightjs/cdn-assets@11.8.0/styles/atom-one-dark.css" />
-  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
-  <script src="https://unpkg.com/@highlightjs/cdn-assets@11.8.0/highlight.min.js"></script>
-  <script src="https://unpkg.com/fabric@5.3.0/dist/fabric.min.js"></script>
-  <script src="https://unpkg.com/vis-network@9.1.9/dist/vis-network.min.js"></script>
-  <script src="https://unpkg.com/marked@9.1.6/marked.min.js"></script>
-  <script src="https://unpkg.com/turndown@7.1.2/dist/turndown.js"></script>
+  <!-- Local libs — works fully offline in EXE -->
+  <link href="libs/quill.snow.css" rel="stylesheet" />
+  <link rel="stylesheet" href="libs/atom-one-dark.css" />
+  <script src="libs/lucide.min.js" defer></script>
+  <script src="libs/highlight.min.js" defer></script>
+  <script src="libs/fabric.min.js" defer></script>
+  <script src="libs/vis-network.min.js" defer></script>
+  <script src="libs/marked.min.js" defer></script>
+  <script src="libs/turndown.js" defer></script>
 
   <link rel="stylesheet" href="styles/main.css" />
   <link rel="stylesheet" href="styles/titlebar.css" />
@@ -336,14 +344,24 @@
   <div id="sketch-overlay" class="hidden">
     <div id="sketch-modal">
       <div id="sketch-header">
-        <h3><i data-lucide="pen-tool"></i> Whiteboard Sketch</h3>
-        <div class="sketch-tools">
+        <div class="sketch-toolbar">
+          <button id="tool-select" class="tool-btn" title="Select (V)"><i data-lucide="mouse-pointer-2"></i></button>
+          <button id="tool-pen" class="tool-btn active" title="Pen (P)"><i data-lucide="pen"></i></button>
+          <button id="tool-rect" class="tool-btn" title="Rectangle (R)"><i data-lucide="square"></i></button>
+          <button id="tool-circle" class="tool-btn" title="Circle (C)"><i data-lucide="circle"></i></button>
+          <button id="tool-arrow" class="tool-btn" title="Arrow (A)"><i data-lucide="arrow-right"></i></button>
+          <button id="tool-text" class="tool-btn" title="Text (T)"><i data-lucide="type"></i></button>
+          
+          <div class="toolbar-divider"></div>
+
           <button id="sketch-color-black" class="color-btn active" style="background: #000;"></button>
           <button id="sketch-color-red" class="color-btn" style="background: #ef4444;"></button>
           <button id="sketch-color-blue" class="color-btn" style="background: #3b82f6;"></button>
           <button id="sketch-color-green" class="color-btn" style="background: #10b981;"></button>
-          <div style="width: 1px; height: 16px; background: var(--border); margin: 0 4px;"></div>
-          <button id="btn-sketch-clear" class="icon-btn" title="Clear Canvas"><i data-lucide="trash-2"></i></button>
+          
+          <div class="toolbar-divider"></div>
+          
+          <button id="btn-sketch-clear" class="icon-btn danger" title="Clear Canvas (Del)"><i data-lucide="trash-2"></i></button>
         </div>
       </div>
       <div id="sketch-canvas-container">
@@ -456,13 +474,13 @@
   </div>
 
   <!-- Scripts -->
-  <script src="https://cdn.jsdelivr.net/npm/quill@2.0.2/dist/quill.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
-  <script src="app.js"></script>
-  <script src="sidebar.js"></script>
-  <script src="editor.js"></script>
-  <script src="search.js"></script>
-  <script src="diagram.js"></script>
-  <script src="outline.js"></script>
+  <script src="libs/quill.js" defer></script>
+  <script src="libs/mermaid.min.js" defer></script>
+  <script src="app.js" defer></script>
+  <script src="sidebar.js" defer></script>
+  <script src="editor.js" defer></script>
+  <script src="search.js" defer></script>
+  <script src="diagram.js" defer></script>
+  <script src="outline.js" defer></script>
 </body>
 </html>

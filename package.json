@@ -6,6 +6,8 @@
   "scripts": {
     "start": "electron .",
     "dev": "electron . --dev",
+    "postinstall": "node scripts/download-libs.js",
+    "download-libs": "node scripts/download-libs.js",
     "build": "electron-builder",
     "build:win": "electron-builder --win",
     "build:mac": "electron-builder --mac",
@@ -42,9 +44,12 @@
       "assets/**/*",
       "node_modules/**/*"
     ],
+    "asar": true,
+    "asarUnpack": [],
+    "compression": "normal",
     "win": {
       "target": [
-        { "target": "zip", "arch": ["x64"] }
+        { "target": "nsis", "arch": ["x64"] }
       ],
       "icon": "assets/icon.png"
     },

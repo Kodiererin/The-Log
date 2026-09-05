@@ -3,6 +3,20 @@ const path = require('path');
 const fs = require('fs');
 const Store = require('electron-store');
 
+// ─── Startup Performance Flags ────────────────────────────────────────────────
+// Must be set before app is ready
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+app.commandLine.appendSwitch('js-flags', '--max-old-space-size=512');
+
+// Prevent multiple instances (avoids double-click slowness on EXE)
+const gotTheLock = app.requestSingleInstanceLock();
+if (!gotTheLock) {
+  app.quit();
+  process.exit(0);
+}
+
 const store = new Store();
 
 let mainWindow;
@@ -20,15 +34,19 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      backgroundThrottling: false,
+      spellcheck: false,
     },
     show: false,
     icon: path.join(__dirname, 'assets', 'icon.png'),
+    paintWhenInitiallyHidden: true,
   });
 
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
+    mainWindow.focus();
   });
 
   mainWindow.on('maximize', () => {
