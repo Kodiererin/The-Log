@@ -187,6 +187,15 @@ const SidebarModule = (() => {
       }
     });
 
+    pagesList.addEventListener('drop', (e) => {
+      e.preventDefault();
+      folderHeader.classList.remove('drag-target-folder');
+      const pageId = e.dataTransfer.getData('text/sidebar-page-id');
+      if (pageId) {
+        App.movePageToFolder(pageId, folderId);
+      }
+    });
+
     pages.forEach(page => {
       const li = createPageItem(page, false);
       li.classList.add('folder-child');

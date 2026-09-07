@@ -483,22 +483,52 @@ html, body {
 #sketch-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
+  margin-bottom: 8px;
 }
 
-#sketch-header h3 {
+.sketch-toolbar {
   display: flex;
   align-items: center;
+  background: var(--bg-primary);
+  padding: 6px 12px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
   gap: 8px;
-  font-size: 16px;
-  font-weight: 600;
+}
+
+.tool-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.tool-btn svg { width: 18px; height: 18px; }
+
+.tool-btn:hover {
+  background: var(--bg-hover);
   color: var(--text-primary);
 }
 
-.sketch-tools {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.tool-btn.active {
+  background: rgba(108, 140, 247, 0.15);
+  color: var(--accent);
+}
+
+.toolbar-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--border);
+  margin: 0 4px;
 }
 
 .color-btn {
@@ -512,7 +542,7 @@ html, body {
 
 .color-btn.active {
   border-color: var(--text-primary);
-  transform: scale(1.1);
+  transform: scale(1.15);
 }
 
 #sketch-canvas-container {

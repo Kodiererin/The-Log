@@ -108,6 +108,8 @@ function updatePage(id, changes) {
   return AppState.pages[idx];
 }
 
+
+
 function deletePage(id) {
   const page = getPage(id);
   if (!page) return;

@@ -142,9 +142,10 @@ const DiagramModule = (() => {
     editorBody.addEventListener('dragover', (e) => {
       if (!e.dataTransfer.types.includes('application/x-diagram-type')) return;
       e.preventDefault();
+      e.stopPropagation();
       e.dataTransfer.dropEffect = 'copy';
       editorBody.classList.add('diagram-drop-active');
-    });
+    }, { capture: true });
 
     editorBody.addEventListener('dragleave', (e) => {
       if (!editorBody.contains(e.relatedTarget)) {
@@ -153,10 +154,12 @@ const DiagramModule = (() => {
     });
 
     editorBody.addEventListener('drop', async (e) => {
+      if (!e.dataTransfer.types.includes('application/x-diagram-type')) return;
+      e.preventDefault();
+      e.stopPropagation();
       editorBody.classList.remove('diagram-drop-active');
       const diagramType = e.dataTransfer.getData('application/x-diagram-type');
       if (!diagramType) return;
-      e.preventDefault();
 
       const quill = window.EditorModule ? window.EditorModule.getQuill() : null;
       let dropIndex = quill ? quill.getLength() : 0;
@@ -179,7 +182,7 @@ const DiagramModule = (() => {
 
       close();
       await insertDiagramOfType(diagramType, dropIndex);
-    });
+    }, { capture: true });
   }
 
   function open() {
