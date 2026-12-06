@@ -33,6 +33,7 @@
   <link rel="stylesheet" href="styles/editor.css" />
   <link rel="stylesheet" href="styles/diagram.css" />
   <link rel="stylesheet" href="styles/sticky-notes.css" />
+  <link rel="stylesheet" href="styles/workspace.css" />
 </head>
 <body class="theme-dark">
 
@@ -81,6 +82,10 @@
 
       <button id="btn-topbar-theme" class="titlebar-nav-icon-btn" type="button" title="Toggle Dark / Light Theme (Ctrl+Shift+T)">
         <i data-lucide="moon"></i>
+      </button>
+
+      <button id="btn-lock-vault" class="titlebar-nav-icon-btn hidden" type="button" title="Lock Vault Now (Ctrl+L)">
+        <i data-lucide="lock"></i>
       </button>
 
       <button id="btn-shortcuts" class="titlebar-nav-icon-btn" type="button" title="Keyboard Shortcuts (Ctrl+/)">
@@ -139,21 +144,51 @@
       </div>
 
       <nav id="sidebar-nav">
+        <div class="sidebar-views-group">
+          <button id="btn-smart-tasks" class="sidebar-view-pill" type="button" title="All checklist tasks across notebooks">
+            <i data-lucide="check-circle-2"></i>
+            <span>Action Items</span>
+            <span id="tasks-open-badge" class="sidebar-count-pill hidden">0</span>
+          </button>
+          <button id="btn-smart-views" class="sidebar-view-pill" type="button" title="Recent, Unfiled, Diagrams & Tags">
+            <i data-lucide="layers"></i>
+            <span>Smart Views</span>
+          </button>
+        </div>
+
+        <div class="nav-section-label nav-section-row" id="recent-section-label" style="display:none;">
+          <span><i data-lucide="clock" style="width:10px;height:10px;margin-right:4px;"></i>Recent</span>
+        </div>
+        <ul id="recent-list"></ul>
+
         <div class="nav-section-label" id="bookmarks-section-label" style="display:none;">
           <i data-lucide="pin" style="width:10px;height:10px;margin-right:4px;"></i>
           Pinned Pages
         </div>
         <ul id="bookmarks-list"></ul>
-        <div class="nav-section-label">
+
+        <div class="nav-section-label nav-section-row">
           <span>Workspace</span>
+          <button id="btn-workspace-sort" class="sidebar-sort-btn" type="button" title="Change workspace sort order">
+            <i data-lucide="arrow-up-down"></i>
+            <span id="workspace-sort-label">Manual</span>
+          </button>
         </div>
         <ul id="pages-list"></ul>
+
+        <div class="nav-section-label nav-section-row hidden" id="archived-section-label">
+          <span><i data-lucide="archive" style="width:10px;height:10px;margin-right:4px;"></i>Archived</span>
+        </div>
+        <ul id="archived-list" class="hidden"></ul>
       </nav>
 
       <div id="sidebar-footer">
         <div class="sidebar-footer-nav">
           <button id="btn-graph-view" class="sidebar-footer-btn" type="button" title="Knowledge Graph View">
             <i data-lucide="git-merge"></i><span>Knowledge Graph</span>
+          </button>
+          <button id="btn-vault-settings" class="sidebar-footer-btn" type="button" title="Vault Lock & Auto-Backup Settings">
+            <i data-lucide="shield"></i><span>Vault & Backup</span>
           </button>
           <button id="btn-trash" class="sidebar-footer-btn" type="button" title="View Trash">
             <i data-lucide="trash-2"></i>
@@ -265,8 +300,22 @@
             <div id="graph-container"></div>
           </div>
 
+          <!-- Folder / Notebook Overview View -->
+          <div id="folder-overview" class="hidden"></div>
+
+          <!-- Smart Views & Tag Explorer -->
+          <div id="smart-view" class="hidden"></div>
+
+          <!-- Unified Action Items / Tasks View -->
+          <div id="tasks-view" class="hidden"></div>
+
           <!-- Editor area -->
           <div id="editor-area" class="hidden">
+            <!-- Open Page Tabs Bar -->
+            <div id="editor-tabs-bar" class="hidden">
+              <div id="editor-tabs-list"></div>
+            </div>
+
             <div id="editor-topbar">
               <div id="editor-breadcrumb">
                 <span id="breadcrumb-folder" class="breadcrumb-segment hidden"></span>
@@ -274,13 +323,26 @@
                 <span id="breadcrumb-title" class="breadcrumb-current">Untitled</span>
               </div>
               <div id="editor-meta">
+                <select id="page-status-select" class="page-status-select" title="Page workflow status">
+                  <option value="">No Status</option>
+                  <option value="draft">Draft</option>
+                  <option value="in-progress">In Progress</option>
+                  <option value="review">Review</option>
+                  <option value="done">Done</option>
+                </select>
                 <span id="autosave-indicator" class="save-idle">
                   <svg class="save-icon-spinner hidden" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
                   <svg class="save-icon-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
                   <span class="save-label">Saved</span>
                 </span>
                 <div class="editor-meta-divider"></div>
-                <button id="btn-focus-mode" class="icon-btn" type="button" title="Toggle Focus Mode">
+                <button id="btn-split-view" class="icon-btn" type="button" title="Toggle Split View (Side-by-Side Note)">
+                  <i data-lucide="columns"></i>
+                </button>
+                <button id="btn-page-history" class="icon-btn" type="button" title="Version History & Snapshots">
+                  <i data-lucide="history"></i>
+                </button>
+                <button id="btn-focus-mode" class="icon-btn" type="button" title="Toggle Focus Mode (Ctrl+Shift+F)">
                   <i data-lucide="maximize"></i>
                 </button>
                 <button id="btn-bookmark-page" class="icon-btn bookmark-toggle" type="button" title="Pin this note">
@@ -289,7 +351,7 @@
                 <button id="btn-tags" class="icon-btn" type="button" title="Manage tags">
                   <i data-lucide="tag"></i>
                 </button>
-                <button id="btn-toggle-outline" class="icon-btn" type="button" title="Toggle Outline Panel">
+                <button id="btn-toggle-outline" class="icon-btn" type="button" title="Toggle Outline Panel (Ctrl+Shift+O)">
                   <i data-lucide="list"></i>
                 </button>
               </div>
@@ -379,9 +441,26 @@
               </span>
             </div>
 
-            <!-- Editor body: quill + outline panel -->
+            <!-- Editor body: quill + split pane + outline + history panel -->
             <div id="editor-body">
               <div id="quill-editor"></div>
+              <div id="split-editor-pane" class="hidden">
+                <div id="split-editor-header">
+                  <select id="split-page-select" title="Choose page to view side-by-side"></select>
+                  <button id="btn-close-split" class="icon-btn" type="button" title="Close Split View"><i data-lucide="x"></i></button>
+                </div>
+                <div id="split-quill-editor"></div>
+              </div>
+              <div id="history-panel" class="hidden">
+                <div id="history-header">
+                  <span>Version History</span>
+                  <div class="history-header-actions">
+                    <button id="btn-save-snapshot" class="history-save-btn" type="button" title="Save snapshot now">Snapshot</button>
+                    <button id="btn-close-history" class="icon-btn" type="button" title="Close history"><i data-lucide="x"></i></button>
+                  </div>
+                </div>
+                <ul id="history-list"></ul>
+              </div>
               <div id="outline-panel" class="hidden">
                 <div id="outline-header">
                   <span>Outline</span>
@@ -641,7 +720,9 @@
       <li id="ctx-rename"><i data-lucide="pencil"></i> Rename</li>
       <li id="ctx-icon"><i data-lucide="smile"></i> Change Icon</li>
       <li id="ctx-bookmark"><i data-lucide="pin"></i> Pin to Favorites</li>
+      <li id="ctx-split-open"><i data-lucide="columns"></i> Open in Split View</li>
       <li id="ctx-duplicate"><i data-lucide="copy"></i> Duplicate</li>
+      <li id="ctx-save-template"><i data-lucide="bookmark-plus"></i> Save as Template</li>
       <li id="ctx-move-to-folder"><i data-lucide="folder"></i> Move to Folder</li>
       <li class="divider"></li>
       <li id="ctx-export-md"><i data-lucide="file-text"></i> Export as Markdown</li>
@@ -654,8 +735,24 @@
   <!-- ─── Folder Context Menu ───────────────────────────── -->
   <div id="folder-context-menu" class="hidden">
     <ul>
+      <li id="ctx-folder-overview"><i data-lucide="folder-open"></i> Notebook Overview</li>
+      <li id="ctx-folder-new-sub"><i data-lucide="folder-plus"></i> New Sub-Folder</li>
+      <li id="ctx-folder-settings"><i data-lucide="sliders-horizontal"></i> Notebook Settings</li>
+      <li class="divider"></li>
+      <li class="folder-ctx-label">Sort Pages By</li>
+      <li class="folder-sort-option" data-sort="manual"><i data-lucide="grip-vertical"></i> Manual (Drag &amp; Drop)</li>
+      <li class="folder-sort-option" data-sort="updated"><i data-lucide="clock"></i> Recently Updated</li>
+      <li class="folder-sort-option" data-sort="created"><i data-lucide="calendar"></i> Recently Created</li>
+      <li class="folder-sort-option" data-sort="alpha"><i data-lucide="arrow-up-down"></i> Alphabetical (A–Z)</li>
+      <li class="folder-sort-option" data-sort="pinned"><i data-lucide="pin"></i> Pinned First</li>
+      <li class="divider"></li>
       <li id="ctx-folder-rename"><i data-lucide="pencil"></i> Rename Folder</li>
       <li id="ctx-folder-icon"><i data-lucide="smile"></i> Change Icon</li>
+      <li id="ctx-folder-archive"><i data-lucide="archive"></i> Archive / Unarchive</li>
+      <li class="divider"></li>
+      <li id="ctx-folder-export-md"><i data-lucide="file-text"></i> Export Notebook (MD)</li>
+      <li id="ctx-folder-export-pdf"><i data-lucide="file-type-2"></i> Export Notebook (PDF)</li>
+      <li class="divider"></li>
       <li id="ctx-folder-delete" class="danger"><i data-lucide="trash-2"></i> Delete Folder</li>
     </ul>
   </div>
@@ -734,9 +831,53 @@
     </div>
   </div>
 
+  <!-- ─── Custom Templates Container (populated dynamically too) ── -->
+  <div id="custom-templates-anchor" class="hidden"></div>
+
+  <!-- ─── Folder / Notebook Settings Modal ─────────────────── -->
+  <div id="folder-settings-overlay" class="hidden">
+    <div id="folder-settings-modal" class="enterprise-modal">
+      <div class="enterprise-modal-header">
+        <h3><i data-lucide="sliders-horizontal"></i> Notebook Settings</h3>
+        <button id="btn-close-folder-settings" class="icon-btn" type="button"><i data-lucide="x"></i></button>
+      </div>
+      <div id="folder-settings-body" class="enterprise-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ─── Vault & Auto-Backup Settings Modal ───────────────── -->
+  <div id="vault-settings-overlay" class="hidden">
+    <div id="vault-settings-modal" class="enterprise-modal">
+      <div class="enterprise-modal-header">
+        <h3><i data-lucide="shield"></i> Vault Security & Auto-Backup</h3>
+        <button id="btn-close-vault-settings" class="icon-btn" type="button"><i data-lucide="x"></i></button>
+      </div>
+      <div id="vault-settings-body" class="enterprise-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ─── Vault Passcode Lock Overlay ──────────────────────── -->
+  <div id="vault-lock-overlay" class="hidden">
+    <div class="vault-lock-card">
+      <div class="vault-lock-icon"><i data-lucide="lock"></i></div>
+      <h2>The Logs Vault is Locked</h2>
+      <p>Enter your passcode to unlock your offline workspace.</p>
+      <form id="vault-unlock-form">
+        <input id="vault-unlock-input" type="password" placeholder="Enter passcode…" autocomplete="off" />
+        <button class="primary-btn" type="submit">Unlock Vault</button>
+      </form>
+      <div id="vault-unlock-error" class="vault-unlock-error hidden">Incorrect passcode. Please try again.</div>
+    </div>
+  </div>
+
   <!-- Scripts -->
   <script src="libs/quill.js" defer></script>
   <script src="libs/mermaid.min.js" defer></script>
+  <script src="utils/dom.js" defer></script>
+  <script src="utils/sort.js" defer></script>
+  <script src="services/storageClient.js" defer></script>
+  <script src="services/exportService.js" defer></script>
+  <script src="services/backupService.js" defer></script>
   <script src="app.js" defer></script>
   <script src="sidebar.js" defer></script>
   <script src="editor.js" defer></script>
@@ -744,5 +885,6 @@
   <script src="diagram.js" defer></script>
   <script src="outline.js" defer></script>
   <script src="sticky-notes.js" defer></script>
+  <script src="workspace.js" defer></script>
 </body>
 </html>

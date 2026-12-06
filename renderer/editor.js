@@ -182,6 +182,7 @@ const EditorModule = (() => {
     });
 
     initInlineEditorMenus();
+    initAttachmentHandlers();
 
     // Initial word count update when editor is ready
     updateWordCount();
@@ -576,6 +577,9 @@ const EditorModule = (() => {
     if (window.SidebarModule && window.SidebarModule.updatePageTitle) {
       window.SidebarModule.updatePageTitle(currentPageId, title);
     }
+    if (window.WorkspaceModule && window.WorkspaceModule.renderTabs) {
+      window.WorkspaceModule.renderTabs();
+    }
     showSaveState('saved');
   }, 400);
 
@@ -585,6 +589,73 @@ const EditorModule = (() => {
     App.updatePage(currentPageId, { content });
     isDirty = false;
     showSaveState('saved');
+    if (window.WorkspaceModule) {
+      window.WorkspaceModule.captureSnapshot(currentPageId, false);
+      window.WorkspaceModule.updateOpenTasksBadge();
+    }
+  }
+
+  // ── External Attachment Storage (prevents base64 JSON bloat) ──
+  function insertImageFile(file) {
+    if (!file || !quill) return;
+    const reader = new FileReader();
+    reader.onload = async (ev) => {
+      const dataUrl = ev.target.result;
+      let src = dataUrl;
+      if (window.StorageClient && window.StorageClient.saveAttachment) {
+        try {
+          const savedUrl = await window.StorageClient.saveAttachment({ dataUrl, name: file.name || 'image' });
+          if (savedUrl) src = savedUrl;
+        } catch (_) {}
+      }
+      const range = quill.getSelection(true) || { index: quill.getLength() };
+      quill.insertEmbed(range.index, 'image', src, Quill.sources.USER);
+      quill.setSelection(range.index + 1, 0, Quill.sources.SILENT);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function initAttachmentHandlers() {
+    if (!quill) return;
+    const toolbar = quill.getModule('toolbar');
+    if (toolbar) {
+      toolbar.addHandler('image', () => {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'image/*';
+        input.addEventListener('change', () => {
+          if (input.files && input.files[0]) insertImageFile(input.files[0]);
+        });
+        input.click();
+      });
+    }
+
+    quill.root.addEventListener('paste', (e) => {
+      const items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type && item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) {
+            e.preventDefault();
+            e.stopPropagation();
+            insertImageFile(file);
+            return;
+          }
+        }
+      }
+    }, true);
+
+    quill.root.addEventListener('drop', (e) => {
+      const files = e.dataTransfer && e.dataTransfer.files;
+      if (!files || files.length === 0) return;
+      const imgFile = Array.from(files).find(f => f.type && f.type.startsWith('image/'));
+      if (imgFile) {
+        e.preventDefault();
+        e.stopPropagation();
+        insertImageFile(imgFile);
+      }
+    }, true);
   }
 
   // ── Pure CSS/SVG Save State Indicator (Zero DOM replacement during typing) ──

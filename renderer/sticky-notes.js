@@ -34,18 +34,13 @@ const StickyNotesModule = (() => {
   }
 
   function saveNow() {
-    if (window.api && window.api.saveStickyNotes) {
-      window.api.saveStickyNotes(getNotes());
+    if (window.StorageClient && window.StorageClient.saveStickyNotes) {
+      window.StorageClient.saveStickyNotes(getNotes());
     }
   }
 
   function formatRelativeTime(ts) {
-    if (!ts) return 'Just now';
-    const diff = Date.now() - ts;
-    if (diff < 60000) return 'Just now';
-    if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
-    if (diff < 86400000) return `${Math.floor(diff / 3600000)}h ago`;
-    return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    return window.AppUtils ? window.AppUtils.formatRelativeTime(ts) : 'Just now';
   }
 
   function getColorHex(colorId) {

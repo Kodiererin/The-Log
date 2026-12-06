@@ -25,6 +25,26 @@ contextBridge.exposeInMainWorld('api', {
   getStickyNotes:  () => ipcRenderer.invoke('get-sticky-notes'),
   saveStickyNotes: (notes) => ipcRenderer.invoke('save-sticky-notes', notes),
 
+  // Custom Templates & Snapshots
+  getTemplates:  () => ipcRenderer.invoke('get-templates'),
+  saveTemplates: (templates) => ipcRenderer.invoke('save-templates', templates),
+  getSnapshots:  () => ipcRenderer.invoke('get-snapshots'),
+  saveSnapshots: (snapshots) => ipcRenderer.invoke('save-snapshots', snapshots),
+
+  // External Attachments
+  saveAttachment: (payload) => ipcRenderer.invoke('save-attachment', payload),
+
+  // Vault Passcode Lock
+  getVaultLockStatus: () => ipcRenderer.invoke('get-vault-lock-status'),
+  setVaultLock:       (payload) => ipcRenderer.invoke('set-vault-lock', payload),
+  verifyVaultLock:    (pin) => ipcRenderer.invoke('verify-vault-lock', pin),
+
+  // Auto Rolling Backup & Notebook Export
+  chooseBackupDir:      () => ipcRenderer.invoke('choose-backup-dir'),
+  writeRollingBackup:   (payload) => ipcRenderer.invoke('write-rolling-backup', payload),
+  exportFolderMarkdown: (payload) => ipcRenderer.invoke('export-folder-markdown', payload),
+  exportFolderPdf:      (payload) => ipcRenderer.invoke('export-folder-pdf', payload),
+
   // Settings
   getSettings:  () => ipcRenderer.invoke('get-settings'),
   saveSettings: (settings) => ipcRenderer.invoke('save-settings', settings),

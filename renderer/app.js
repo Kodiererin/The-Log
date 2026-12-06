@@ -10,57 +10,28 @@
 const AppState = {
   pages: [],
   trash: [],
-  folders: [],           // [{ id, name }]
+  folders: [],           // [{ id, name, icon, parentId, color, sortMode, defaultTemplate, archived, locked }]
   stickyNotes: [],       // [{ id, title, content, color, pinned, floating, x, y, ... }]
-  settings: { theme: 'dark', sidebarWidth: 260 },
+  customTemplates: [],   // [{ id, name, icon, content }]
+  snapshots: {},         // { [pageId]: [{ id, title, content, createdAt }] }
+  openTabs: [],
+  splitPageId: null,
+  activeFolderOverview: null,
+  unlockedFolders: new Set(),
+  settings: { theme: 'dark', sidebarWidth: 260, workspaceSort: 'manual' },
   activePage: null,
   activeView: 'empty',
   editorReady: false,
   collapsedFolders: new Set(),
 };
 
-let _lucideScheduled = false;
-function refreshIcons() {
-  if (_lucideScheduled) return;
-  _lucideScheduled = true;
-  requestAnimationFrame(() => {
-    lucide.createIcons();
-    _lucideScheduled = false;
-  });
-}
-
-function generateId() {
-  return 'id_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
-}
-
-function debounce(fn, delay) {
-  let timer;
-  return (...args) => {
-    clearTimeout(timer);
-    timer = setTimeout(() => fn(...args), delay);
-  };
-}
-
-function extractPlainText(content) {
-  if (!content) return '';
-  try {
-    const parsed = typeof content === 'string' ? JSON.parse(content) : content;
-    const ops = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.ops) ? parsed.ops : null);
-    if (ops) {
-      return ops.map(op => (typeof op.insert === 'string' ? op.insert : '')).join('');
-    }
-  } catch (_) {
-    // fallback to plain string
-  }
-  return String(content);
-}
-
-function getLocalDateString(date = new Date()) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
+const refreshIcons       = (...args) => AppUtils.refreshIcons(...args);
+const generateId         = (...args) => AppUtils.generateId(...args);
+const debounce           = (...args) => AppUtils.debounce(...args);
+const extractPlainText   = (...args) => AppUtils.extractPlainText(...args);
+const getLocalDateString = (...args) => AppUtils.getLocalDateString(...args);
+const showToast          = (...args) => AppUtils.showToast(...args);
+const escapeHtmlGlobal   = (...args) => AppUtils.escapeHtml(...args);
 
 function persistCollapsedFolders() {
   AppState.settings.collapsedFolders = [...AppState.collapsedFolders];
@@ -72,49 +43,55 @@ async function flushAllSaves() {
     window.EditorModule.saveCurrent();
   }
   await Promise.all([
-    window.api.savePages(AppState.pages),
-    window.api.saveFolders(AppState.folders),
-    window.api.saveStickyNotes(AppState.stickyNotes),
-    window.api.saveTrash(AppState.trash),
-    window.api.saveSettings(AppState.settings),
+    StorageClient.savePages(AppState.pages),
+    StorageClient.saveFolders(AppState.folders),
+    StorageClient.saveStickyNotes(AppState.stickyNotes),
+    StorageClient.saveTemplates(AppState.customTemplates),
+    StorageClient.saveSnapshots(AppState.snapshots),
+    StorageClient.saveTrash(AppState.trash),
+    StorageClient.saveSettings(AppState.settings),
   ]);
 }
 
 // ── Storage Helpers ──────────────────────────────────────────
 async function loadData() {
-  const [pages, trash, settings, folders, stickyNotes] = await Promise.all([
-    window.api.getPages(),
-    window.api.getTrash(),
-    window.api.getSettings(),
-    window.api.getFolders(),
-    window.api.getStickyNotes(),
+  const [pages, trash, settings, folders, stickyNotes, customTemplates, snapshots] = await Promise.all([
+    StorageClient.getPages(),
+    StorageClient.getTrash(),
+    StorageClient.getSettings(),
+    StorageClient.getFolders(),
+    StorageClient.getStickyNotes(),
+    StorageClient.getTemplates(),
+    StorageClient.getSnapshots(),
   ]);
-  AppState.pages       = pages       || [];
-  AppState.trash       = trash       || [];
-  AppState.folders     = folders     || [];
-  AppState.stickyNotes = stickyNotes || [];
-  AppState.settings    = settings    || { theme: 'dark', sidebarWidth: 260 };
+  AppState.pages           = pages           || [];
+  AppState.trash           = trash           || [];
+  AppState.folders         = folders         || [];
+  AppState.stickyNotes     = stickyNotes     || [];
+  AppState.customTemplates = customTemplates || [];
+  AppState.snapshots       = snapshots       || {};
+  AppState.settings        = settings        || { theme: 'dark', sidebarWidth: 260, workspaceSort: 'manual' };
   AppState.collapsedFolders = new Set(Array.isArray(AppState.settings.collapsedFolders) ? AppState.settings.collapsedFolders : []);
 }
 
 const persistPages = debounce(async () => {
-  await window.api.savePages(AppState.pages);
+  await StorageClient.savePages(AppState.pages);
 }, 300);
 
 const persistTrash = debounce(async () => {
-  await window.api.saveTrash(AppState.trash);
+  await StorageClient.saveTrash(AppState.trash);
 }, 300);
 
 const persistSettings = debounce(async () => {
-  await window.api.saveSettings(AppState.settings);
+  await StorageClient.saveSettings(AppState.settings);
 }, 500);
 
 const persistFolders = debounce(async () => {
-  await window.api.saveFolders(AppState.folders);
+  await StorageClient.saveFolders(AppState.folders);
 }, 300);
 
 const persistStickyNotes = debounce(async () => {
-  await window.api.saveStickyNotes(AppState.stickyNotes);
+  await StorageClient.saveStickyNotes(AppState.stickyNotes);
 }, 250);
 
 // ── Page CRUD ────────────────────────────────────────────────
@@ -137,6 +114,19 @@ function createPage(icon = '📄', title = '', folderId = null) {
 }
 
 function createPageInFolder(folderId) {
+  const folder = AppState.folders.find(f => f.id === folderId);
+  if (folder && folder.defaultTemplate) {
+    const customTpl = (AppState.customTemplates || []).find(t => t.id === folder.defaultTemplate);
+    if (customTpl) {
+      const page = createPage(customTpl.icon || '📄', customTpl.name || '', folderId);
+      updatePage(page.id, { content: customTpl.content || '' });
+      if (window.SidebarModule) window.SidebarModule.render();
+      navigateToPage(page.id);
+      return page;
+    }
+    const created = createFromTemplate(folder.defaultTemplate, folderId);
+    if (created) return created;
+  }
   const page = createPage('📄', '', folderId);
   if (window.SidebarModule) window.SidebarModule.render();
   navigateToPage(page.id);
@@ -196,9 +186,14 @@ function deletePage(id) {
   const trashEntry = { ...page, deletedAt: Date.now() };
   AppState.trash.unshift(trashEntry);
   AppState.pages = AppState.pages.filter(p => p.id !== id);
+  AppState.openTabs = AppState.openTabs.filter(t => t !== id);
   window.api.savePages(AppState.pages);
   window.api.saveTrash(AppState.trash);
   updateTrashBadge();
+  if (window.WorkspaceModule) {
+    window.WorkspaceModule.renderTabs();
+    window.WorkspaceModule.updateOpenTasksBadge();
+  }
   return page;
 }
 
@@ -266,8 +261,18 @@ function getAllTags() {
 }
 
 // ── Folders ──────────────────────────────────────────────────
-function createFolder(name) {
-  const folder = { id: generateId(), name: name || 'New Folder', createdAt: Date.now() };
+function createFolder(name, parentId = null) {
+  const folder = {
+    id: generateId(),
+    name: name || 'New Folder',
+    parentId: parentId || null,
+    sortMode: 'manual',
+    color: null,
+    defaultTemplate: null,
+    archived: false,
+    locked: false,
+    createdAt: Date.now(),
+  };
   AppState.folders.push(folder);
   persistFolders();
   return folder;
@@ -292,6 +297,7 @@ function updateFolderIcon(folderId, icon) {
 
 function deleteFolder(folderId) {
   AppState.folders = AppState.folders.filter(f => f.id !== folderId);
+  AppState.folders.forEach(f => { if (f.parentId === folderId) f.parentId = null; });
   AppState.pages.forEach(p => { if (p.folderId === folderId) { p.folderId = null; p.folderName = null; } });
   persistFolders();
   persistPages();
@@ -417,103 +423,28 @@ function openMoveFolderDialog(pageId) {
   });
 }
 
-// ── Offline Backup Export & Import ────────────────────────────
+// ── Offline Backup Export & Import (delegated to BackupService) ──
 async function exportOfflineBackup() {
-  const backupData = {
-    appName: 'The Logs',
-    version: '1.0',
-    exportedAt: new Date().toISOString(),
-    pages: AppState.pages,
-    folders: AppState.folders,
-    stickyNotes: AppState.stickyNotes,
-    trash: AppState.trash,
-    settings: AppState.settings,
-  };
-
-  const success = await window.api.exportBackup(backupData);
-  if (success) {
-    showToast('Backup exported successfully! 📁');
-  }
+  return BackupService.exportOfflineBackup(AppState);
 }
 
 async function importOfflineBackup() {
-  let backupData;
-  try {
-    backupData = await window.api.importBackup();
-  } catch (err) {
-    alert('Import failed: ' + err.message);
-    return;
-  }
-
-  if (!backupData) return;
-
-  if (!backupData.pages && !backupData.folders) {
-    alert('Invalid backup file format. Missing pages/folders data.');
-    return;
-  }
-
-  openImportModal(backupData);
-}
-
-function openImportModal(backupData) {
-  const existing = document.getElementById('import-backup-dialog');
-  if (existing) existing.remove();
-
-  const importedPageCount   = (backupData.pages || []).length;
-  const importedFolderCount = (backupData.folders || []).length;
-
-  const dialog = document.createElement('div');
-  dialog.id = 'import-backup-dialog';
-  dialog.className = 'move-folder-dialog';
-
-  dialog.innerHTML = `
-    <div class="mfd-inner" style="width: 420px;">
-      <div class="mfd-title">Import Offline Backup</div>
-      <p style="font-size: 13px; color: var(--text-secondary); line-height: 1.5;">
-        Found <strong>${importedPageCount} pages</strong> and <strong>${importedFolderCount} folders</strong> in this backup file. How would you like to restore?
-      </p>
-      <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 4px;">
-        <button id="import-btn-merge" class="primary-btn" style="justify-content: center;">
-          🔀 Merge with existing workspace
-        </button>
-        <button id="import-btn-replace" class="danger-btn" style="justify-content: center; border-color: var(--danger);">
-          ⚠️ Replace current workspace
-        </button>
-      </div>
-      <div class="mfd-actions" style="margin-top: 6px;">
-        <button id="import-btn-cancel" class="sidebar-footer-btn" style="width: auto;">Cancel</button>
-      </div>
-    </div>
-  `;
-
-  document.body.appendChild(dialog);
-
-  document.getElementById('import-btn-cancel').addEventListener('click', () => dialog.remove());
-
-  document.getElementById('import-btn-merge').addEventListener('click', async () => {
-    dialog.remove();
-    await applyImportData(backupData, 'merge');
-  });
-
-  document.getElementById('import-btn-replace').addEventListener('click', async () => {
-    if (confirm('Are you sure you want to replace all current pages and folders with this backup?')) {
-      dialog.remove();
-      await applyImportData(backupData, 'replace');
-    }
-  });
+  return BackupService.importOfflineBackup(applyImportData);
 }
 
 async function applyImportData(backupData, mode) {
   if (mode === 'replace') {
-    AppState.pages       = backupData.pages       || [];
-    AppState.folders     = backupData.folders     || [];
-    AppState.stickyNotes = backupData.stickyNotes || [];
-    AppState.trash       = backupData.trash       || [];
+    AppState.pages           = backupData.pages           || [];
+    AppState.folders         = backupData.folders         || [];
+    AppState.stickyNotes     = backupData.stickyNotes     || [];
+    AppState.customTemplates = backupData.customTemplates || [];
+    AppState.trash           = backupData.trash           || [];
     if (backupData.settings) AppState.settings = { ...AppState.settings, ...backupData.settings };
   } else {
     const existingPageIds   = new Set(AppState.pages.map(p => p.id));
     const existingFolderIds = new Set(AppState.folders.map(f => f.id));
     const existingStickyIds = new Set(AppState.stickyNotes.map(n => n.id));
+    const existingTplIds    = new Set(AppState.customTemplates.map(t => t.id));
 
     (backupData.folders || []).forEach(f => {
       if (!existingFolderIds.has(f.id)) AppState.folders.push(f);
@@ -524,6 +455,9 @@ async function applyImportData(backupData, mode) {
     (backupData.stickyNotes || []).forEach(n => {
       if (!existingStickyIds.has(n.id)) AppState.stickyNotes.push(n);
     });
+    (backupData.customTemplates || []).forEach(t => {
+      if (!existingTplIds.has(t.id)) AppState.customTemplates.push(t);
+    });
     (backupData.trash || []).forEach(t => {
       if (!AppState.trash.some(existing => existing.id === t.id)) AppState.trash.push(t);
     });
@@ -532,11 +466,16 @@ async function applyImportData(backupData, mode) {
   await window.api.savePages(AppState.pages);
   await window.api.saveFolders(AppState.folders);
   await window.api.saveStickyNotes(AppState.stickyNotes);
+  await window.api.saveTemplates(AppState.customTemplates);
   await window.api.saveTrash(AppState.trash);
   await window.api.saveSettings(AppState.settings);
 
-  if (window.SidebarModule) window.SidebarModule.render();
+  if (window.SidebarModule)     window.SidebarModule.render();
   if (window.StickyNotesModule) window.StickyNotesModule.render();
+  if (window.WorkspaceModule) {
+    window.WorkspaceModule.renderCustomTemplates();
+    window.WorkspaceModule.updateOpenTasksBadge();
+  }
   updateTrashBadge();
 
   if (AppState.pages.length > 0) {
@@ -546,23 +485,6 @@ async function applyImportData(backupData, mode) {
   }
 
   showToast(`Backup restored successfully (${mode} mode)! 🎉`);
-}
-
-function showToast(message) {
-  const existing = document.getElementById('app-toast');
-  if (existing) existing.remove();
-
-  const toast = document.createElement('div');
-  toast.id = 'app-toast';
-  toast.className = 'app-toast';
-  toast.textContent = message;
-
-  document.body.appendChild(toast);
-  setTimeout(() => toast.classList.add('show'), 10);
-  setTimeout(() => {
-    toast.classList.remove('show');
-    setTimeout(() => toast.remove(), 250);
-  }, 3000);
 }
 
 // ── Bookmark ─────────────────────────────────────────────────
@@ -594,15 +516,21 @@ function updateBookmarkBtn(isBookmarked) {
 
 // ── View Routing ─────────────────────────────────────────────
 function showView(view) {
-  const emptyState = document.getElementById('empty-state');
-  const editorArea = document.getElementById('editor-area');
-  const trashView  = document.getElementById('trash-view');
-  const graphView  = document.getElementById('graph-view');
+  const emptyState     = document.getElementById('empty-state');
+  const editorArea     = document.getElementById('editor-area');
+  const trashView      = document.getElementById('trash-view');
+  const graphView      = document.getElementById('graph-view');
+  const folderOverview = document.getElementById('folder-overview');
+  const smartView      = document.getElementById('smart-view');
+  const tasksView      = document.getElementById('tasks-view');
 
   emptyState.classList.add('hidden');
   editorArea.classList.add('hidden');
   trashView.classList.add('hidden');
-  if (graphView) graphView.classList.add('hidden');
+  if (graphView)      graphView.classList.add('hidden');
+  if (folderOverview) folderOverview.classList.add('hidden');
+  if (smartView)      smartView.classList.add('hidden');
+  if (tasksView)      tasksView.classList.add('hidden');
 
   AppState.activeView = view;
 
@@ -616,14 +544,25 @@ function showView(view) {
       graphView.classList.remove('hidden');
       renderGraphView();
     }
+  } else if (view === 'folder-overview') {
+    if (folderOverview) folderOverview.classList.remove('hidden');
+  } else if (view === 'smart-view') {
+    if (smartView) smartView.classList.remove('hidden');
+  } else if (view === 'tasks-view') {
+    if (tasksView) tasksView.classList.remove('hidden');
   } else {
     emptyState.classList.remove('hidden');
   }
 }
 
-function navigateToPage(id) {
+async function navigateToPage(id) {
   const page = getPage(id);
   if (!page) return;
+
+  if (page.folderId && window.WorkspaceModule && window.WorkspaceModule.isFolderLockedNow(page.folderId)) {
+    const unlocked = await window.WorkspaceModule.unlockFolderPrompt(page.folderId);
+    if (!unlocked) return;
+  }
 
   if (AppState.activePage && window.EditorModule) {
     window.EditorModule.saveCurrent();
@@ -637,8 +576,18 @@ function navigateToPage(id) {
   }
   showView('editor');
 
-  if (window.SidebarModule) window.SidebarModule.setActive(id);
+  if (window.SidebarModule) {
+    window.SidebarModule.render();
+    window.SidebarModule.setActive(id);
+  }
   if (window.EditorModule && AppState.editorReady) window.EditorModule.loadPage(page);
+  if (window.WorkspaceModule) {
+    window.WorkspaceModule.ensureTab(id);
+    window.WorkspaceModule.renderHistoryPanel(id);
+  }
+
+  const statusSelect = document.getElementById('page-status-select');
+  if (statusSelect) statusSelect.value = page.status || '';
 
   updateBreadcrumb(page);
   updateBookmarkBtn(page.bookmarked || false);
@@ -735,12 +684,6 @@ function renderTrashView() {
       renderTrashView();
     });
   });
-}
-
-function escapeHtmlGlobal(str) {
-  const div = document.createElement('div');
-  div.appendChild(document.createTextNode(str));
-  return div.innerHTML;
 }
 
 // ── Window Controls ──────────────────────────────────────────
@@ -908,6 +851,14 @@ function initKeyboardShortcuts() {
       toggleTheme();
       return;
     }
+    if (mod && key === 'l') {
+      e.preventDefault();
+      const lockBtn = document.getElementById('btn-lock-vault');
+      if (lockBtn && !lockBtn.classList.contains('hidden') && window.WorkspaceModule) {
+        window.WorkspaceModule.showVaultLockScreen();
+      }
+      return;
+    }
     if ((mod && e.key === '/') || e.key === 'F1') {
       e.preventDefault();
       const sc = document.getElementById('shortcuts-overlay');
@@ -916,6 +867,10 @@ function initKeyboardShortcuts() {
       return;
     }
     if (e.key === 'Escape') {
+      const fs = document.getElementById('folder-settings-overlay');
+      if (fs && !fs.classList.contains('hidden')) { fs.classList.add('hidden'); return; }
+      const vs = document.getElementById('vault-settings-overlay');
+      if (vs && !vs.classList.contains('hidden')) { vs.classList.add('hidden'); return; }
       const sc = document.getElementById('shortcuts-overlay');
       if (sc && !sc.classList.contains('hidden')) {
         closeShortcutsModal();
@@ -1064,6 +1019,7 @@ async function initApp() {
   if (window.DiagramModule)     window.DiagramModule.init();
   if (window.OutlineModule)     window.OutlineModule.init();
   if (window.StickyNotesModule) window.StickyNotesModule.init();
+  if (window.WorkspaceModule)   window.WorkspaceModule.init();
 
   document.getElementById('btn-new-page').addEventListener('click', createNewPageAndNavigate);
   document.getElementById('btn-create-first').addEventListener('click', createNewPageAndNavigate);
@@ -1283,7 +1239,7 @@ async function initApp() {
 }
 
 // ── Templates Logic ──────────────────────────────────────────
-function createFromTemplate(type) {
+function createFromTemplate(type, folderId = null) {
   let title = '';
   let icon = '📄';
   let delta = [];
@@ -1321,60 +1277,26 @@ function createFromTemplate(type) {
     ];
   }
 
-  const page = createPage(icon, title);
+  const page = createPage(icon, title, folderId);
   updatePage(page.id, { content: JSON.stringify({ ops: delta }) });
 
   if (window.SidebarModule) window.SidebarModule.render();
   navigateToPage(page.id);
   showToast(`Created page from ${type} template!`);
+  return page;
 }
 
-// ── Export / Import Logic ────────────────────────────────────
+// ── Export / Import Logic (delegated to ExportService) ────────
 async function exportToMarkdown(pageId) {
-  const page = getPage(pageId);
-  if (!page || !window.TurndownService) return;
-  
-  let html = '';
-  if (page.content) {
-    try {
-      const delta = JSON.parse(page.content);
-      const tempQuill = new Quill(document.createElement('div'));
-      tempQuill.setContents(delta);
-      html = tempQuill.getSemanticHTML();
-    } catch {
-      html = page.content;
-    }
-  }
-  
-  const turndownService = new window.TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced' });
-  const mdContent = turndownService.turndown(html);
-  
-  try {
-    const success = await window.api.exportMarkdown({ content: mdContent, defaultTitle: page.title });
-    if (success) showToast('Exported to Markdown');
-  } catch (err) {
-    showToast('Export failed: ' + err.message, true);
-  }
+  return ExportService.exportPageMarkdown(getPage(pageId));
 }
 
 async function exportToPdf(pageId) {
-  const page = getPage(pageId);
-  if (!page) return;
-
-  // We load the page so it's fully rendered before export
-  if (AppState.activePage !== pageId) {
-    navigateToPage(pageId);
-  }
-  
-  // Wait a bit for images/diagrams to render
-  setTimeout(async () => {
-    try {
-      const success = await window.api.exportPdf({ defaultTitle: page.title });
-      if (success) showToast('Exported to PDF');
-    } catch (err) {
-      showToast('Export failed: ' + err.message, true);
-    }
-  }, 1000);
+  return ExportService.exportPagePdf(
+    getPage(pageId),
+    AppState.activePage === pageId,
+    navigateToPage
+  );
 }
 
 // ── Knowledge Graph Logic ────────────────────────────────────

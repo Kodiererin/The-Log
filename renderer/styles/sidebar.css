@@ -405,7 +405,7 @@
   opacity: 1;
 }
 
-.folder-add-page-btn, .folder-menu-btn {
+.folder-add-page-btn, .folder-menu-btn, .folder-sort-btn {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -420,12 +420,43 @@
   transition: background var(--transition-fast), color var(--transition-fast);
 }
 
-.folder-add-page-btn:hover, .folder-menu-btn:hover {
+.folder-add-page-btn:hover, .folder-menu-btn:hover, .folder-sort-btn:hover {
   background: var(--bg-overlay);
   color: var(--text-primary);
 }
 
-.folder-add-page-btn svg, .folder-menu-btn svg { width: 12px; height: 12px; }
+.folder-sort-btn.sort-active {
+  color: var(--accent);
+}
+
+.folder-add-page-btn svg, .folder-menu-btn svg, .folder-sort-btn svg { width: 12px; height: 12px; }
+
+.folder-sort-pill {
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 99px;
+  background: var(--accent-dim);
+  color: var(--accent);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.folder-ctx-label {
+  font-size: 10px !important;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted) !important;
+  padding: 4px 11px 2px !important;
+  pointer-events: none;
+}
+
+.folder-sort-option.active-sort {
+  color: var(--accent) !important;
+  background: var(--accent-dim);
+  font-weight: 600;
+}
 
 .folder-pages {
   list-style: none;

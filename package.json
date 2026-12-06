@@ -39,6 +39,7 @@
     },
     "files": [
       "main.js",
+      "main/**/*",
       "preload.js",
       "renderer/**/*",
       "assets/**/*",

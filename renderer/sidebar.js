@@ -24,16 +24,42 @@ const SidebarModule = (() => {
 
   // ── Render full sidebar ────────────────────────────────────
   function render() {
-    const list    = document.getElementById('pages-list');
-    const bmList  = document.getElementById('bookmarks-list');
-    const bmLabel = document.getElementById('bookmarks-section-label');
-    const pages   = App.state.pages;
+    const list          = document.getElementById('pages-list');
+    const bmList        = document.getElementById('bookmarks-list');
+    const bmLabel       = document.getElementById('bookmarks-section-label');
+    const recentList    = document.getElementById('recent-list');
+    const recentLabel   = document.getElementById('recent-section-label');
+    const archivedList  = document.getElementById('archived-list');
+    const archivedLabel = document.getElementById('archived-section-label');
 
-    list.innerHTML  = '';
+    const pages   = App.state.pages || [];
+    const folders = App.state.folders || [];
+    const wm      = window.WorkspaceModule;
+    const wsSort  = (App.state.settings && App.state.settings.workspaceSort) || 'manual';
+
+    list.innerHTML   = '';
     bmList.innerHTML = '';
+    if (recentList) recentList.innerHTML = '';
+    if (archivedList) archivedList.innerHTML = '';
+
+    const isPageHiddenByLock = (p) => Boolean(p.folderId && wm && wm.isFolderLockedNow(p.folderId));
+
+    // Render Recent section (top 5 recently edited unlocked pages)
+    if (recentList && recentLabel) {
+      const recentPages = [...pages]
+        .filter(p => !isPageHiddenByLock(p))
+        .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+        .slice(0, 5);
+      if (recentPages.length > 0) {
+        recentLabel.style.display = 'flex';
+        recentPages.forEach(page => recentList.appendChild(createPageItem(page, true)));
+      } else {
+        recentLabel.style.display = 'none';
+      }
+    }
 
     // Render bookmarks section
-    const bookmarked = pages.filter(p => p.bookmarked);
+    const bookmarked = pages.filter(p => p.bookmarked && !isPageHiddenByLock(p));
     if (bookmarked.length > 0) {
       bmLabel.style.display = 'flex';
       bookmarked.forEach(page => bmList.appendChild(createPageItem(page, true)));
@@ -41,8 +67,24 @@ const SidebarModule = (() => {
       bmLabel.style.display = 'none';
     }
 
-    // Render all pages (folders first in configured order, then ungrouped)
-    if (pages.length === 0 && App.state.folders.length === 0) {
+    // Group pages by folderId
+    const folderIds = new Set(folders.map(f => f.id));
+    const pagesByFolder = {};
+    folders.forEach(f => { pagesByFolder[f.id] = []; });
+    const ungrouped = [];
+
+    pages.forEach(page => {
+      if (page.folderId && folderIds.has(page.folderId)) {
+        pagesByFolder[page.folderId].push(page);
+      } else {
+        ungrouped.push(page);
+      }
+    });
+
+    const activeFolders   = folders.filter(f => !f.archived);
+    const archivedFolders = folders.filter(f => f.archived);
+
+    if (pages.length === 0 && activeFolders.length === 0) {
       const empty = document.createElement('li');
       empty.className = 'nav-section-label';
       Object.assign(empty.style, {
@@ -52,28 +94,43 @@ const SidebarModule = (() => {
       empty.textContent = 'No pages yet. Create one!';
       list.appendChild(empty);
     } else {
-      const folderMap = {};
-      App.state.folders.forEach(f => {
-        folderMap[f.id] = { id: f.id, name: f.name, icon: f.icon || '📁', pages: [] };
-      });
+      const renderFolderTree = (parentId, targetUl, pool) => {
+        pool
+          .filter(f => (f.parentId || null) === parentId)
+          .forEach(f => {
+            const fSort = f.sortMode || wsSort || 'manual';
+            const fPages = wm ? wm.sortPages(pagesByFolder[f.id] || [], fSort) : (pagesByFolder[f.id] || []);
+            const folderEl = createFolderItem(f, fPages, pool, renderFolderTree);
+            targetUl.appendChild(folderEl);
+          });
+      };
 
-      const ungrouped = [];
+      const activePoolIds = new Set(activeFolders.map(f => f.id));
+      activeFolders
+        .filter(f => !f.parentId || !activePoolIds.has(f.parentId))
+        .forEach(f => {
+          const fSort = f.sortMode || wsSort || 'manual';
+          const fPages = wm ? wm.sortPages(pagesByFolder[f.id] || [], fSort) : (pagesByFolder[f.id] || []);
+          list.appendChild(createFolderItem(f, fPages, activeFolders, renderFolderTree));
+        });
 
-      pages.forEach(page => {
-        if (page.folderId && folderMap[page.folderId]) {
-          folderMap[page.folderId].pages.push(page);
-        } else {
-          ungrouped.push(page);
-        }
-      });
+      const sortedUngrouped = wm ? wm.sortPages(ungrouped, wsSort) : ungrouped;
+      sortedUngrouped.forEach(page => list.appendChild(createPageItem(page, false)));
+    }
 
-      App.state.folders.forEach(f => {
-        const folder = folderMap[f.id];
-        const folderEl = createFolderItem(folder.id, folder.name, folder.pages, folder.icon);
-        list.appendChild(folderEl);
-      });
-
-      ungrouped.forEach(page => list.appendChild(createPageItem(page, false)));
+    // Archived folders section
+    if (archivedList && archivedLabel) {
+      if (archivedFolders.length > 0) {
+        archivedLabel.classList.remove('hidden');
+        archivedList.classList.remove('hidden');
+        archivedFolders.forEach(f => {
+          const fPages = pagesByFolder[f.id] || [];
+          archivedList.appendChild(createFolderItem(f, fPages, [], null));
+        });
+      } else {
+        archivedLabel.classList.add('hidden');
+        archivedList.classList.add('hidden');
+      }
     }
 
     setActive(App.state.activePage);
@@ -121,12 +178,21 @@ const SidebarModule = (() => {
   }
 
   // ── Build a folder list item ────────────────────────────────
-  function createFolderItem(folderId, folderName, pages, folderIcon = '📁') {
+  function createFolderItem(folderObj, pages, folderPool = [], renderSubTree = null) {
+    const folderId   = folderObj.id;
+    const folderName = folderObj.name;
+    const folderIcon = folderObj.icon || '📁';
+    const wm         = window.WorkspaceModule;
+    const isLocked   = Boolean(wm && wm.isFolderLockedNow(folderId));
+
     const wrapper = document.createElement('li');
     wrapper.className = 'folder-item';
     wrapper.dataset.folderId = folderId;
 
-    const collapsed = App.state.collapsedFolders && App.state.collapsedFolders.has(folderId);
+    const collapsed = isLocked || (App.state.collapsedFolders && App.state.collapsedFolders.has(folderId));
+
+    const folderSort = folderObj.sortMode || 'manual';
+    const sortLabel  = window.SortUtils ? window.SortUtils.getSortLabel(folderSort) : folderSort;
 
     wrapper.innerHTML = `
       <div class="folder-header" data-folder-id="${folderId}">
@@ -136,9 +202,15 @@ const SidebarModule = (() => {
         <span class="folder-chevron ${collapsed ? 'collapsed' : ''}">
           <i data-lucide="chevron-down"></i>
         </span>
+        ${folderObj.color ? `<span class="folder-color-dot" style="background:${escapeHtml(folderObj.color)}"></span>` : ''}
         <span class="folder-icon" title="Click to change folder icon">${escapeHtml(folderIcon)}</span>
         <span class="folder-name">${escapeHtml(folderName)}</span>
+        ${isLocked ? '<span class="folder-lock-badge" title="Locked notebook"><i data-lucide="lock"></i></span>' : ''}
+        ${folderSort !== 'manual' ? `<span class="folder-sort-pill" title="Folder sort: ${sortLabel} (click to cycle)">${sortLabel}</span>` : ''}
         <div class="folder-header-actions">
+          <button class="folder-sort-btn ${folderSort !== 'manual' ? 'sort-active' : ''}" data-folder-id="${folderId}" title="Sort folder pages (${sortLabel})">
+            <i data-lucide="arrow-up-down"></i>
+          </button>
           <button class="folder-add-page-btn" data-folder-id="${folderId}" title="New page in folder">
             <i data-lucide="plus"></i>
           </button>
@@ -147,6 +219,7 @@ const SidebarModule = (() => {
           </button>
         </div>
       </div>
+      <ul class="folder-subfolders ${collapsed ? 'hidden' : ''}"></ul>
       <ul class="folder-pages ${collapsed ? 'hidden' : ''}"></ul>
     `;
 
@@ -158,6 +231,8 @@ const SidebarModule = (() => {
       const nameEl = folderHeader.querySelector('.folder-name');
       if (
         (nameEl && nameEl.contentEditable === 'true') ||
+        e.target.closest('.folder-sort-btn') ||
+        e.target.closest('.folder-sort-pill') ||
         e.target.closest('.folder-add-page-btn') ||
         e.target.closest('.folder-menu-btn')
       ) {
@@ -186,12 +261,38 @@ const SidebarModule = (() => {
       });
     });
 
-    // Toggle collapse
-    folderHeader.addEventListener('click', (e) => {
-      if (e.target.closest('.folder-add-page-btn') || e.target.closest('.folder-menu-btn') || e.target.closest('.folder-icon')) return;
+    // Toggle collapse (or unlock if locked)
+    folderHeader.addEventListener('click', async (e) => {
+      if (
+        e.target.closest('.folder-sort-btn') ||
+        e.target.closest('.folder-sort-pill') ||
+        e.target.closest('.folder-add-page-btn') ||
+        e.target.closest('.folder-menu-btn') ||
+        e.target.closest('.folder-icon')
+      ) return;
       if (folderHeader.querySelector('.folder-name').contentEditable === 'true') return;
+      if (isLocked && wm) {
+        const ok = await wm.unlockFolderPrompt(folderId);
+        if (!ok) return;
+        if (App.state.collapsedFolders) App.state.collapsedFolders.delete(folderId);
+        render();
+        return;
+      }
       toggleFolder(folderId, wrapper);
     });
+
+    const cycleThisFolderSort = (e) => {
+      e.stopPropagation();
+      const folder = App.state.folders.find(f => f.id === folderId);
+      if (!folder || !window.SortUtils) return;
+      const nextMode = window.SortUtils.getNextSortMode(folder.sortMode || 'manual');
+      setFolderSortMode(folderId, nextMode);
+    };
+
+    const sortBtn = wrapper.querySelector('.folder-sort-btn');
+    if (sortBtn) sortBtn.addEventListener('click', cycleThisFolderSort);
+    const sortPill = wrapper.querySelector('.folder-sort-pill');
+    if (sortPill) sortPill.addEventListener('click', cycleThisFolderSort);
 
     // Add page inside folder button
     wrapper.querySelector('.folder-add-page-btn').addEventListener('click', (e) => {
@@ -297,11 +398,19 @@ const SidebarModule = (() => {
       }
     });
 
-    pages.forEach(page => {
-      const li = createPageItem(page, false);
-      li.classList.add('folder-child');
-      pagesList.appendChild(li);
-    });
+    const subUl = wrapper.querySelector('.folder-subfolders');
+    if (!isLocked && subUl && renderSubTree && folderPool.length > 0) {
+      renderSubTree(folderId, subUl, folderPool);
+      if (subUl.children.length === 0) subUl.classList.add('hidden');
+    }
+
+    if (!isLocked) {
+      pages.forEach(page => {
+        const li = createPageItem(page, false);
+        li.classList.add('folder-child');
+        pagesList.appendChild(li);
+      });
+    }
 
     return wrapper;
   }
@@ -310,29 +419,52 @@ const SidebarModule = (() => {
     if (!App.state.collapsedFolders) App.state.collapsedFolders = new Set();
     const chevron   = wrapper.querySelector('.folder-chevron');
     const pagesList = wrapper.querySelector('.folder-pages');
+    const subUl     = wrapper.querySelector('.folder-subfolders');
     const isCollapsed = App.state.collapsedFolders.has(folderId);
 
     if (isCollapsed) {
       App.state.collapsedFolders.delete(folderId);
       chevron.classList.remove('collapsed');
       pagesList.classList.remove('hidden');
+      if (subUl && subUl.children.length > 0) subUl.classList.remove('hidden');
     } else {
       App.state.collapsedFolders.add(folderId);
       chevron.classList.add('collapsed');
       pagesList.classList.add('hidden');
+      if (subUl) subUl.classList.add('hidden');
     }
     if (App.persistCollapsedFolders) App.persistCollapsedFolders();
+  }
+
+  function setFolderSortMode(folderId, mode) {
+    const folder = App.state.folders.find(f => f.id === folderId);
+    if (!folder) return;
+    folder.sortMode = mode;
+    StorageClient.saveFolders(App.state.folders);
+    render();
+    if (window.WorkspaceModule && App.state.activeView === 'folder-overview' && App.state.activeFolderOverview === folderId) {
+      window.WorkspaceModule.renderFolderOverview(folderId);
+    }
+    const label = window.SortUtils ? window.SortUtils.getSortLabel(mode) : mode;
+    AppUtils.showToast(`"${folder.name}" sorted by ${label}`);
   }
 
   function showFolderContextMenu(e, folderId, folderName) {
     const menu = document.getElementById('folder-context-menu');
     if (!menu) return;
     menu.dataset.folderId = folderId;
+
+    const folder = App.state.folders.find(f => f.id === folderId);
+    const currentSort = (folder && folder.sortMode) || 'manual';
+    menu.querySelectorAll('.folder-sort-option').forEach(opt => {
+      opt.classList.toggle('active-sort', opt.dataset.sort === currentSort);
+    });
+
     menu.classList.remove('hidden');
-    const x = Math.min(e.clientX, window.innerWidth - 200);
-    const y = Math.min(e.clientY, window.innerHeight - 140);
+    const x = Math.min(e.clientX, window.innerWidth - 220);
+    const y = Math.min(e.clientY, window.innerHeight - 440);
     menu.style.left = x + 'px';
-    menu.style.top  = y + 'px';
+    menu.style.top  = Math.max(46, y) + 'px';
     App.refreshIcons();
   }
 
@@ -431,10 +563,20 @@ const SidebarModule = (() => {
       });
     });
 
+    li.querySelectorAll('.page-tag-pill').forEach(pill => {
+      pill.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (window.WorkspaceModule) {
+          window.WorkspaceModule.openSmartView('tag', pill.textContent);
+        }
+      });
+    });
+
     li.addEventListener('click', (e) => {
       if (e.target.closest('.page-item-menu')) return;
       if (e.target.closest('.page-bookmark-star')) return;
       if (e.target.closest('.page-item-icon')) return;
+      if (e.target.closest('.page-tag-pill')) return;
       if (li.classList.contains('renaming')) return;
       App.navigateToPage(page.id);
     });
@@ -489,10 +631,10 @@ const SidebarModule = (() => {
       bmItem.innerHTML = '<i data-lucide="bookmark"></i> Bookmark';
     }
 
-    const x = Math.min(e.clientX, window.innerWidth  - 210);
-    const y = Math.min(e.clientY, window.innerHeight - 210);
+    const x = Math.min(e.clientX, window.innerWidth  - 220);
+    const y = Math.min(e.clientY, window.innerHeight - 320);
     menu.style.left = x + 'px';
-    menu.style.top  = y + 'px';
+    menu.style.top  = Math.max(46, y) + 'px';
     App.refreshIcons();
   }
 
@@ -573,6 +715,26 @@ const SidebarModule = (() => {
       if (contextTarget) { App.duplicatePage(contextTarget); render(); }
     });
 
+    const ctxSplit = document.getElementById('ctx-split-open');
+    if (ctxSplit) {
+      ctxSplit.addEventListener('click', () => {
+        document.getElementById('context-menu').classList.add('hidden');
+        if (contextTarget && window.WorkspaceModule) {
+          window.WorkspaceModule.openSplitView(contextTarget);
+        }
+      });
+    }
+
+    const ctxSaveTpl = document.getElementById('ctx-save-template');
+    if (ctxSaveTpl) {
+      ctxSaveTpl.addEventListener('click', () => {
+        document.getElementById('context-menu').classList.add('hidden');
+        if (contextTarget && window.WorkspaceModule) {
+          window.WorkspaceModule.savePageAsTemplate(contextTarget);
+        }
+      });
+    }
+
     document.getElementById('ctx-move-to-folder').addEventListener('click', () => {
       document.getElementById('context-menu').classList.add('hidden');
       if (contextTarget) showMoveFolderDialog(contextTarget);
@@ -615,27 +777,67 @@ const SidebarModule = (() => {
 
     const folderMenu = document.getElementById('folder-context-menu');
     if (folderMenu) {
-      document.getElementById('ctx-folder-rename').addEventListener('click', () => {
-        const fid = folderMenu.dataset.folderId;
-        folderMenu.classList.add('hidden');
-        if (fid) startFolderRename(fid);
+      const bindFolderCtx = (id, fn) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener('click', () => {
+          const fid = folderMenu.dataset.folderId;
+          folderMenu.classList.add('hidden');
+          if (fid) fn(fid);
+        });
+      };
+
+      bindFolderCtx('ctx-folder-overview', (fid) => {
+        if (window.WorkspaceModule) window.WorkspaceModule.openFolderOverview(fid);
       });
 
-      document.getElementById('ctx-folder-icon').addEventListener('click', () => {
-        const fid = folderMenu.dataset.folderId;
-        folderMenu.classList.add('hidden');
-        if (!fid) return;
+      bindFolderCtx('ctx-folder-new-sub', (fid) => {
+        const sub = App.createFolder('New Sub-Folder', fid);
+        if (App.state.collapsedFolders) App.state.collapsedFolders.delete(fid);
+        render();
+        setTimeout(() => startFolderRename(sub.id), 80);
+      });
+
+      bindFolderCtx('ctx-folder-settings', (fid) => {
+        if (window.WorkspaceModule) window.WorkspaceModule.openFolderSettings(fid);
+      });
+
+      bindFolderCtx('ctx-folder-rename', (fid) => startFolderRename(fid));
+
+      bindFolderCtx('ctx-folder-icon', (fid) => {
         const targetEl = document.querySelector(`.folder-item[data-folder-id="${fid}"] .folder-icon`);
         if (targetEl) {
           App.openEmojiPicker(targetEl, (emoji) => App.updateFolderIcon(fid, emoji));
         }
       });
 
-      document.getElementById('ctx-folder-delete').addEventListener('click', () => {
-        const fid = folderMenu.dataset.folderId;
-        folderMenu.classList.add('hidden');
-        if (fid) App.deleteFolder(fid);
+      bindFolderCtx('ctx-folder-archive', (fid) => {
+        const folder = App.state.folders.find(f => f.id === fid);
+        if (!folder) return;
+        folder.archived = !folder.archived;
+        StorageClient.saveFolders(App.state.folders);
+        render();
+        App.showToast(folder.archived ? `Archived "${folder.name}"` : `Restored "${folder.name}"`);
       });
+
+      folderMenu.querySelectorAll('.folder-sort-option').forEach(opt => {
+        opt.addEventListener('click', () => {
+          const fid = folderMenu.dataset.folderId;
+          const mode = opt.dataset.sort;
+          folderMenu.classList.add('hidden');
+          if (fid && mode) setFolderSortMode(fid, mode);
+        });
+      });
+
+      bindFolderCtx('ctx-folder-export-md', (fid) => {
+        if (window.WorkspaceModule) window.WorkspaceModule.exportFolderMarkdown(fid);
+      });
+
+      bindFolderCtx('ctx-folder-export-pdf', (fid) => {
+        if (window.WorkspaceModule) window.WorkspaceModule.exportFolderPdf(fid);
+      });
+
+      bindFolderCtx('ctx-folder-delete', (fid) => App.deleteFolder(fid));
     }
 
     App.refreshIcons();
