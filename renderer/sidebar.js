@@ -7,6 +7,20 @@
 
 const SidebarModule = (() => {
   let contextTarget = null;
+  let draggingFolderId = null;
+  let draggingPageId = null;
+
+  function clearFolderDragIndicators() {
+    document.querySelectorAll('.folder-item').forEach(el => {
+      el.classList.remove('drag-folder-before', 'drag-folder-after');
+    });
+  }
+
+  function clearPageDragIndicators() {
+    document.querySelectorAll('.page-item').forEach(el => {
+      el.classList.remove('drag-page-before', 'drag-page-after');
+    });
+  }
 
   // ── Render full sidebar ────────────────────────────────────
   function render() {
@@ -27,8 +41,8 @@ const SidebarModule = (() => {
       bmLabel.style.display = 'none';
     }
 
-    // Render all pages (folders first, then ungrouped)
-    if (pages.length === 0) {
+    // Render all pages (folders first in configured order, then ungrouped)
+    if (pages.length === 0 && App.state.folders.length === 0) {
       const empty = document.createElement('li');
       empty.className = 'nav-section-label';
       Object.assign(empty.style, {
@@ -53,7 +67,8 @@ const SidebarModule = (() => {
         }
       });
 
-      Object.values(folderMap).forEach(folder => {
+      App.state.folders.forEach(f => {
+        const folder = folderMap[f.id];
         const folderEl = createFolderItem(folder.id, folder.name, folder.pages, folder.icon);
         list.appendChild(folderEl);
       });
@@ -61,7 +76,6 @@ const SidebarModule = (() => {
       ungrouped.forEach(page => list.appendChild(createPageItem(page, false)));
     }
 
-    initRootDropZone(list);
     setActive(App.state.activePage);
     App.refreshIcons();
   }
@@ -71,10 +85,32 @@ const SidebarModule = (() => {
       if (e.dataTransfer.types.includes('text/sidebar-page-id')) {
         e.preventDefault();
         e.dataTransfer.dropEffect = 'move';
+      } else if (e.dataTransfer.types.includes('text/sidebar-folder-id')) {
+        if (!e.target.closest('.folder-item')) {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          clearFolderDragIndicators();
+          const folderItems = listEl.querySelectorAll('.folder-item');
+          const lastFolder = folderItems[folderItems.length - 1];
+          if (lastFolder && lastFolder.dataset.folderId !== draggingFolderId) {
+            lastFolder.classList.add('drag-folder-after');
+          }
+        }
       }
     });
 
     listEl.addEventListener('drop', (e) => {
+      if (e.dataTransfer.types.includes('text/sidebar-folder-id')) {
+        if (e.target.closest('.folder-item')) return;
+        const sourceFolderId = e.dataTransfer.getData('text/sidebar-folder-id') || draggingFolderId;
+        clearFolderDragIndicators();
+        if (sourceFolderId) {
+          e.preventDefault();
+          App.reorderFolders(sourceFolderId, null, 'end');
+        }
+        return;
+      }
+
       if (e.target.closest('.folder-header') || e.target.closest('.folder-pages')) return;
       const pageId = e.dataTransfer.getData('text/sidebar-page-id');
       if (pageId) {
@@ -94,6 +130,9 @@ const SidebarModule = (() => {
 
     wrapper.innerHTML = `
       <div class="folder-header" data-folder-id="${folderId}">
+        <span class="folder-drag-grip" title="Drag to reorder folder">
+          <i data-lucide="grip-vertical"></i>
+        </span>
         <span class="folder-chevron ${collapsed ? 'collapsed' : ''}">
           <i data-lucide="chevron-down"></i>
         </span>
@@ -112,6 +151,32 @@ const SidebarModule = (() => {
     `;
 
     const folderHeader = wrapper.querySelector('.folder-header');
+    folderHeader.draggable = true;
+
+    // Folder drag-and-drop source
+    folderHeader.addEventListener('dragstart', (e) => {
+      const nameEl = folderHeader.querySelector('.folder-name');
+      if (
+        (nameEl && nameEl.contentEditable === 'true') ||
+        e.target.closest('.folder-add-page-btn') ||
+        e.target.closest('.folder-menu-btn')
+      ) {
+        e.preventDefault();
+        return;
+      }
+      draggingFolderId = folderId;
+      e.dataTransfer.setData('text/sidebar-folder-id', folderId);
+      e.dataTransfer.setData('text/plain', folderId);
+      e.dataTransfer.effectAllowed = 'move';
+      wrapper.classList.add('dragging-folder');
+    });
+
+    folderHeader.addEventListener('dragend', () => {
+      draggingFolderId = null;
+      wrapper.classList.remove('dragging-folder');
+      clearFolderDragIndicators();
+      document.querySelectorAll('.drag-target-folder').forEach(el => el.classList.remove('drag-target-folder'));
+    });
 
     // Click icon to pick folder icon
     wrapper.querySelector('.folder-icon').addEventListener('click', (e) => {
@@ -124,6 +189,7 @@ const SidebarModule = (() => {
     // Toggle collapse
     folderHeader.addEventListener('click', (e) => {
       if (e.target.closest('.folder-add-page-btn') || e.target.closest('.folder-menu-btn') || e.target.closest('.folder-icon')) return;
+      if (folderHeader.querySelector('.folder-name').contentEditable === 'true') return;
       toggleFolder(folderId, wrapper);
     });
 
@@ -139,7 +205,49 @@ const SidebarModule = (() => {
       showFolderContextMenu(e, folderId, folderName);
     });
 
-    // Drag & Drop target for Folders
+    // Folder context menu on right-click
+    folderHeader.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      showFolderContextMenu(e, folderId, folderName);
+    });
+
+    // Drag & Drop target for reordering folders on wrapper
+    wrapper.addEventListener('dragover', (e) => {
+      if (!e.dataTransfer.types.includes('text/sidebar-folder-id')) return;
+      if (draggingFolderId === folderId) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = 'move';
+
+      const rect = wrapper.getBoundingClientRect();
+      const isAfter = e.clientY > rect.top + rect.height / 2;
+      clearFolderDragIndicators();
+      wrapper.classList.add(isAfter ? 'drag-folder-after' : 'drag-folder-before');
+    });
+
+    wrapper.addEventListener('dragleave', (e) => {
+      if (!wrapper.contains(e.relatedTarget)) {
+        wrapper.classList.remove('drag-folder-before', 'drag-folder-after');
+      }
+    });
+
+    wrapper.addEventListener('drop', (e) => {
+      if (!e.dataTransfer.types.includes('text/sidebar-folder-id')) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      const rect = wrapper.getBoundingClientRect();
+      const position = e.clientY > rect.top + rect.height / 2 ? 'after' : 'before';
+      const sourceFolderId = e.dataTransfer.getData('text/sidebar-folder-id') || draggingFolderId;
+
+      clearFolderDragIndicators();
+      if (sourceFolderId && sourceFolderId !== folderId) {
+        App.reorderFolders(sourceFolderId, folderId, position);
+      }
+    });
+
+    // Drag & Drop target for Pages into Folders
     folderHeader.addEventListener('dragover', (e) => {
       if (!e.dataTransfer.types.includes('text/sidebar-page-id')) return;
       e.preventDefault();
@@ -154,6 +262,7 @@ const SidebarModule = (() => {
     });
 
     folderHeader.addEventListener('drop', (e) => {
+      if (!e.dataTransfer.types.includes('text/sidebar-page-id')) return;
       e.preventDefault();
       folderHeader.classList.remove('drag-target-folder');
       const pageId = e.dataTransfer.getData('text/sidebar-page-id');
@@ -179,15 +288,7 @@ const SidebarModule = (() => {
     });
 
     pagesList.addEventListener('drop', (e) => {
-      e.preventDefault();
-      folderHeader.classList.remove('drag-target-folder');
-      const pageId = e.dataTransfer.getData('text/sidebar-page-id');
-      if (pageId) {
-        App.movePageToFolder(pageId, folderId);
-      }
-    });
-
-    pagesList.addEventListener('drop', (e) => {
+      if (!e.dataTransfer.types.includes('text/sidebar-page-id')) return;
       e.preventDefault();
       folderHeader.classList.remove('drag-target-folder');
       const pageId = e.dataTransfer.getData('text/sidebar-page-id');
@@ -220,6 +321,7 @@ const SidebarModule = (() => {
       chevron.classList.add('collapsed');
       pagesList.classList.add('hidden');
     }
+    if (App.persistCollapsedFolders) App.persistCollapsedFolders();
   }
 
   function showFolderContextMenu(e, folderId, folderName) {
@@ -244,6 +346,8 @@ const SidebarModule = (() => {
     li.draggable = true;
 
     li.addEventListener('dragstart', (e) => {
+      e.stopPropagation();
+      draggingPageId = page.id;
       e.dataTransfer.setData('text/sidebar-page-id', page.id);
       e.dataTransfer.setData('text/plain', page.id);
       e.dataTransfer.effectAllowed = 'move';
@@ -251,9 +355,45 @@ const SidebarModule = (() => {
     });
 
     li.addEventListener('dragend', () => {
+      draggingPageId = null;
       li.classList.remove('dragging-page');
+      clearPageDragIndicators();
       document.querySelectorAll('.drag-target-folder').forEach(el => el.classList.remove('drag-target-folder'));
     });
+
+    if (!isBookmarkPane) {
+      li.addEventListener('dragover', (e) => {
+        if (!e.dataTransfer.types.includes('text/sidebar-page-id')) return;
+        if (draggingPageId === page.id) return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.dataTransfer.dropEffect = 'move';
+        const rect = li.getBoundingClientRect();
+        const isAfter = e.clientY > rect.top + rect.height / 2;
+        clearPageDragIndicators();
+        li.classList.add(isAfter ? 'drag-page-after' : 'drag-page-before');
+      });
+
+      li.addEventListener('dragleave', (e) => {
+        if (!li.contains(e.relatedTarget)) {
+          li.classList.remove('drag-page-before', 'drag-page-after');
+        }
+      });
+
+      li.addEventListener('drop', (e) => {
+        if (!e.dataTransfer.types.includes('text/sidebar-page-id')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const rect = li.getBoundingClientRect();
+        const position = e.clientY > rect.top + rect.height / 2 ? 'after' : 'before';
+        const sourcePageId = e.dataTransfer.getData('text/sidebar-page-id') || draggingPageId;
+        clearPageDragIndicators();
+        document.querySelectorAll('.drag-target-folder').forEach(el => el.classList.remove('drag-target-folder'));
+        if (sourcePageId && sourcePageId !== page.id && App.reorderPage) {
+          App.reorderPage(sourcePageId, page.id, position);
+        }
+      });
+    }
 
     let tagHtml = '';
     if (page.tags && page.tags.length > 0) {
@@ -269,7 +409,7 @@ const SidebarModule = (() => {
       : '';
 
     li.innerHTML = `
-      <span class="page-item-icon" title="Click to change icon">${page.icon || '📄'}</span>
+      <span class="page-item-icon" title="Click to change icon">${escapeHtml(page.icon || '📄')}</span>
       <span class="page-item-title">${escapeHtml(page.title || 'Untitled')}</span>
       ${tagHtml}
       ${starIcon}
@@ -330,6 +470,10 @@ const SidebarModule = (() => {
     document.querySelectorAll(`.page-item[data-id="${pageId}"] .page-item-title`).forEach(el => {
       el.textContent = newTitle || 'Untitled';
     });
+    if (App.state.activePage === pageId) {
+      const bcTitle = document.getElementById('breadcrumb-title');
+      if (bcTitle) bcTitle.textContent = newTitle || 'Untitled';
+    }
   }
 
   function showContextMenu(e, pageId) {
@@ -395,6 +539,7 @@ const SidebarModule = (() => {
   }
 
   function init() {
+    initRootDropZone(document.getElementById('pages-list'));
     render();
 
     document.getElementById('ctx-rename').addEventListener('click', () => {

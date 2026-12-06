@@ -1,0 +1,936 @@
+/* ─────────────────────────────────────────────────────────────
+   STICKY-NOTES.CSS — Enterprise OneNote-style Sticky Notes
+   Top Pinned Strip, Multi-Column Grid Board, Side Panel Dock,
+   and Pop-Out Floating Sticky Cards
+   ───────────────────────────────────────────────────────────── */
+
+/* ── Sticky Color Tokens ───────────────────────────────────── */
+.sticky-theme-yellow {
+  --sticky-accent: #eab308;
+  --sticky-bg: rgba(234, 179, 8, 0.11);
+  --sticky-header-bg: rgba(234, 179, 8, 0.2);
+  --sticky-border: rgba(234, 179, 8, 0.3);
+}
+
+.sticky-theme-blue {
+  --sticky-accent: #38bdf8;
+  --sticky-bg: rgba(56, 189, 248, 0.1);
+  --sticky-header-bg: rgba(56, 189, 248, 0.18);
+  --sticky-border: rgba(56, 189, 248, 0.28);
+}
+
+.sticky-theme-green {
+  --sticky-accent: #34d399;
+  --sticky-bg: rgba(52, 211, 153, 0.1);
+  --sticky-header-bg: rgba(52, 211, 153, 0.18);
+  --sticky-border: rgba(52, 211, 153, 0.28);
+}
+
+.sticky-theme-pink {
+  --sticky-accent: #f472b6;
+  --sticky-bg: rgba(244, 114, 182, 0.1);
+  --sticky-header-bg: rgba(244, 114, 182, 0.18);
+  --sticky-border: rgba(244, 114, 182, 0.28);
+}
+
+.sticky-theme-purple {
+  --sticky-accent: #a78bfa;
+  --sticky-bg: rgba(167, 139, 250, 0.11);
+  --sticky-header-bg: rgba(167, 139, 250, 0.2);
+  --sticky-border: rgba(167, 139, 250, 0.3);
+}
+
+.sticky-theme-slate {
+  --sticky-accent: #94a3b8;
+  --sticky-bg: rgba(148, 163, 184, 0.1);
+  --sticky-header-bg: rgba(148, 163, 184, 0.18);
+  --sticky-border: rgba(148, 163, 184, 0.28);
+}
+
+.theme-light .sticky-theme-yellow {
+  --sticky-bg: #fef9c3;
+  --sticky-header-bg: #fef08a;
+  --sticky-border: #fde047;
+}
+
+.theme-light .sticky-theme-blue {
+  --sticky-bg: #e0f2fe;
+  --sticky-header-bg: #bae6fd;
+  --sticky-border: #7dd3fc;
+}
+
+.theme-light .sticky-theme-green {
+  --sticky-bg: #d1fae5;
+  --sticky-header-bg: #a7f3d0;
+  --sticky-border: #6ee7b7;
+}
+
+.theme-light .sticky-theme-pink {
+  --sticky-bg: #fce7f3;
+  --sticky-header-bg: #fbcfe8;
+  --sticky-border: #f9a8d4;
+}
+
+.theme-light .sticky-theme-purple {
+  --sticky-bg: #ede9fe;
+  --sticky-header-bg: #ddd6fe;
+  --sticky-border: #c4b5fd;
+}
+
+.theme-light .sticky-theme-slate {
+  --sticky-bg: #f1f5f9;
+  --sticky-header-bg: #e2e8f0;
+  --sticky-border: #cbd5e1;
+}
+
+/* ── Top Pinned Sticky Notes Bar (inside #main-content) ────── */
+#pinned-sticky-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 38px;
+  padding: 0 16px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  z-index: 20;
+}
+
+.pinned-bar-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #eab308;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.pinned-bar-label svg {
+  width: 12px;
+  height: 12px;
+}
+
+.pinned-sticky-strip {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 0;
+}
+
+.pinned-sticky-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.pinned-sticky-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 25px;
+  max-width: 185px;
+  padding: 0 9px;
+  border-radius: 99px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background var(--transition-fast), border-color var(--transition-fast), transform var(--transition-fast);
+}
+
+.pinned-sticky-chip:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.pinned-sticky-chip.floating-active {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.pinned-sticky-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.pinned-sticky-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pinned-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.pinned-bar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  font-family: var(--font);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.pinned-bar-btn:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.pinned-bar-btn svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* ── Sticky Notes Workspace Drawer (Board + Side Dock Modes) ─ */
+#sticky-notes-panel {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-base);
+  overflow: hidden;
+}
+
+#sticky-notes-panel.mode-board {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  animation: fadeIn 0.16s ease;
+}
+
+#sticky-notes-panel.mode-dock {
+  width: 360px;
+  min-width: 300px;
+  max-width: 440px;
+  height: 100%;
+  flex-shrink: 0;
+  border-left: 1px solid var(--border);
+  background: var(--bg-surface);
+  z-index: 30;
+  animation: slideInRight 0.18s ease;
+}
+
+@keyframes slideInRight {
+  from { opacity: 0; transform: translateX(12px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+#sticky-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-surface);
+  flex-shrink: 0;
+}
+
+#sticky-notes-panel.mode-dock #sticky-panel-header {
+  padding: 12px 14px;
+  flex-wrap: wrap;
+}
+
+.sticky-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sticky-title-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  background: rgba(234, 179, 8, 0.14);
+  border: 1px solid rgba(234, 179, 8, 0.28);
+  color: #eab308;
+  flex-shrink: 0;
+}
+
+.sticky-title-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.sticky-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.25;
+}
+
+.sticky-panel-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+#sticky-notes-panel.mode-dock .sticky-panel-sub {
+  display: none;
+}
+
+.sticky-panel-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: var(--bg-hover);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.sticky-panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.sticky-layout-switch {
+  display: flex;
+  align-items: center;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 2px;
+  gap: 2px;
+}
+
+.sticky-layout-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.sticky-layout-btn:hover {
+  color: var(--text-primary);
+}
+
+.sticky-layout-btn.active {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.sticky-layout-btn svg {
+  width: 12px;
+  height: 12px;
+}
+
+#sticky-notes-panel.mode-dock .sticky-layout-btn span {
+  display: none;
+}
+
+.sticky-new-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-family: var(--font);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--transition-fast), transform var(--transition-fast);
+}
+
+.sticky-new-btn:hover {
+  background: var(--accent-hover);
+  transform: translateY(-1px);
+}
+
+.sticky-new-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* ── Controls Bar (Search, Color Filters, Tabs) ────────────── */
+#sticky-panel-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-base);
+  flex-shrink: 0;
+}
+
+#sticky-notes-panel.mode-dock #sticky-panel-controls {
+  padding: 10px 14px;
+  gap: 8px;
+}
+
+.sticky-search-wrap {
+  flex: 1;
+  min-width: 180px;
+  max-width: 320px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 5px 10px;
+  transition: border-color var(--transition-fast);
+}
+
+#sticky-notes-panel.mode-dock .sticky-search-wrap {
+  max-width: none;
+  min-width: 120px;
+}
+
+.sticky-search-wrap:focus-within {
+  border-color: var(--accent);
+}
+
+.sticky-search-wrap svg {
+  width: 13px;
+  height: 13px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+#sticky-search-input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font);
+  font-size: 12.5px;
+  outline: none;
+  min-width: 0;
+}
+
+#sticky-search-input::placeholder {
+  color: var(--text-muted);
+}
+
+.sticky-color-filters {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 6px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.sticky-color-filter-all {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 2px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.sticky-color-filter-all.active {
+  background: var(--accent-dim);
+  color: var(--accent);
+}
+
+.sticky-color-filter-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: transform var(--transition-fast), border-color var(--transition-fast);
+}
+
+.sticky-color-filter-dot:hover {
+  transform: scale(1.18);
+}
+
+.sticky-color-filter-dot.active {
+  border-color: var(--text-primary);
+  transform: scale(1.15);
+}
+
+.sticky-filter-tabs {
+  display: flex;
+  align-items: center;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 2px;
+  gap: 2px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.sticky-filter-tab {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font);
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.sticky-filter-tab:hover {
+  color: var(--text-primary);
+}
+
+.sticky-filter-tab.active {
+  background: var(--accent-dim);
+  color: var(--accent);
+}
+
+/* ── Sticky Notes Board & Sections ─────────────────────────── */
+#sticky-notes-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px 24px 36px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+#sticky-notes-panel.mode-dock #sticky-notes-list {
+  padding: 12px 14px 24px;
+  gap: 14px;
+}
+
+.sticky-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sticky-section-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.sticky-section-header svg {
+  width: 12px;
+  height: 12px;
+  color: #eab308;
+}
+
+.sticky-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(255px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+#sticky-notes-panel.mode-dock .sticky-grid {
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.sticky-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 64px 20px;
+  gap: 12px;
+  color: var(--text-muted);
+}
+
+.sticky-empty-state svg {
+  width: 38px;
+  height: 38px;
+  color: #eab308;
+  opacity: 0.75;
+}
+
+.sticky-empty-state p {
+  font-size: 13.5px;
+  color: var(--text-secondary);
+  max-width: 300px;
+}
+
+/* ── Sticky Card (Board & Side Panel) ──────────────────────── */
+.sticky-card {
+  position: relative;
+  border-radius: var(--radius-md);
+  background: var(--sticky-bg);
+  border: 1px solid var(--sticky-border);
+  border-top: 3px solid var(--sticky-accent);
+  display: flex;
+  flex-direction: column;
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast), border-color var(--transition-fast);
+}
+
+.sticky-card:hover {
+  box-shadow: var(--shadow-md);
+}
+
+.sticky-card.pinned {
+  box-shadow: 0 0 0 1px rgba(234, 179, 8, 0.25);
+}
+
+.sticky-card-header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 10px 5px;
+  position: relative;
+}
+
+.sticky-color-btn {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  background: var(--sticky-accent);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform var(--transition-fast);
+}
+
+.theme-light .sticky-color-btn {
+  border-color: rgba(0, 0, 0, 0.16);
+}
+
+.sticky-color-btn:hover {
+  transform: scale(1.2);
+}
+
+.sticky-color-palette {
+  position: absolute;
+  top: 34px;
+  left: 8px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 8px;
+  background: var(--bg-elevated);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border-strong);
+  border-radius: 99px;
+  box-shadow: var(--shadow-md);
+  z-index: 25;
+  animation: popIn 0.1s ease;
+}
+
+.sticky-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: transform var(--transition-fast);
+}
+
+.sticky-swatch:hover { transform: scale(1.2); }
+.sticky-swatch.active { border-color: var(--text-primary); }
+
+.sticky-title-input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font);
+  font-size: 13.5px;
+  font-weight: 600;
+  outline: none;
+  min-width: 0;
+}
+
+.sticky-title-input::placeholder {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.sticky-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  flex-shrink: 0;
+}
+
+.sticky-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.sticky-action-btn:hover {
+  background: rgba(128, 128, 128, 0.18);
+  color: var(--text-primary);
+}
+
+.sticky-action-btn.pinned-active { color: #eab308; }
+.sticky-action-btn.float-active { color: var(--accent); }
+
+.sticky-action-btn.danger:hover {
+  background: var(--danger-dim);
+  color: var(--danger);
+}
+
+.sticky-action-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.sticky-body-input {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font);
+  font-size: 13px;
+  line-height: 1.55;
+  padding: 4px 12px 10px;
+  resize: none;
+  outline: none;
+  min-height: 88px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.sticky-body-input::placeholder {
+  color: var(--text-muted);
+}
+
+.sticky-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 12px 8px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.sticky-badges {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sticky-mini-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: rgba(128, 128, 128, 0.14);
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.sticky-mini-badge.is-pinned {
+  color: #eab308;
+  background: rgba(234, 179, 8, 0.15);
+}
+
+/* ── Floating Pop-Out OneNote-style Sticky Notes ───────────── */
+#floating-sticky-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 8000;
+}
+
+.floating-sticky-note {
+  position: fixed;
+  pointer-events: auto;
+  width: 280px;
+  min-width: 220px;
+  max-width: 520px;
+  min-height: 190px;
+  max-height: 520px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--sticky-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  resize: both;
+  animation: popIn 0.14s ease;
+}
+
+.theme-dark .floating-sticky-note {
+  background: #14161c;
+  background-image: linear-gradient(180deg, var(--sticky-bg) 0%, transparent 100%);
+}
+
+.theme-light .floating-sticky-note {
+  background: var(--sticky-bg);
+}
+
+.floating-sticky-note.minimized {
+  min-height: 0 !important;
+  height: auto !important;
+  resize: none !important;
+}
+
+.floating-sticky-note.minimized .floating-sticky-body {
+  display: none;
+}
+
+.floating-sticky-note.pulse-highlight {
+  box-shadow: 0 0 0 2px var(--sticky-accent), var(--shadow-xl);
+}
+
+.floating-sticky-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 9px;
+  background: var(--sticky-header-bg);
+  border-bottom: 1px solid var(--sticky-border);
+  cursor: grab;
+  user-select: none;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.floating-sticky-header:active { cursor: grabbing; }
+
+.floating-sticky-title {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font);
+  font-size: 12.5px;
+  font-weight: 600;
+  outline: none;
+  min-width: 0;
+  cursor: text;
+}
+
+.floating-sticky-title::placeholder { color: var(--text-muted); }
+
+.floating-sticky-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.floating-sticky-textarea {
+  flex: 1;
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font);
+  font-size: 13px;
+  line-height: 1.55;
+  padding: 10px 12px;
+  resize: none;
+  outline: none;
+  overflow-y: auto;
+}
+
+.floating-sticky-textarea::placeholder { color: var(--text-muted); }
+
+/* ── Undo Toast ────────────────────────────────────────────── */
+.sticky-undo-toast {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  font-family: var(--font);
+  font-size: 13px;
+  padding: 9px 14px;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  z-index: 100001;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  animation: fadeIn 0.16s ease;
+}
+
+.sticky-undo-btn {
+  border: none;
+  background: var(--accent-dim);
+  color: var(--accent);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+
+.sticky-undo-btn:hover {
+  background: var(--accent);
+  color: #fff;
+}

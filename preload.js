@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('api', {
   windowMaximize: () => ipcRenderer.send('window-maximize'),
   windowClose:    () => ipcRenderer.send('window-close'),
   onWindowStateChanged: (cb) => ipcRenderer.on('window-state-changed', (_, state) => cb(state)),
+  onBeforeClose: (cb) => ipcRenderer.on('app-before-close', () => cb()),
+  readyToClose: () => ipcRenderer.send('app-ready-to-close'),
 
   // Pages
   getPages:  () => ipcRenderer.invoke('get-pages'),
@@ -18,6 +20,10 @@ contextBridge.exposeInMainWorld('api', {
   // Folders
   getFolders:  () => ipcRenderer.invoke('get-folders'),
   saveFolders: (folders) => ipcRenderer.invoke('save-folders', folders),
+
+  // Sticky Notes
+  getStickyNotes:  () => ipcRenderer.invoke('get-sticky-notes'),
+  saveStickyNotes: (notes) => ipcRenderer.invoke('save-sticky-notes', notes),
 
   // Settings
   getSettings:  () => ipcRenderer.invoke('get-settings'),

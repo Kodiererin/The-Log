@@ -20,8 +20,10 @@ if (!gotTheLock) {
 const store = new Store();
 
 let mainWindow;
+let isForceClosing = false;
 
 function createWindow() {
+  isForceClosing = false;
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 820,
@@ -56,6 +58,19 @@ function createWindow() {
   mainWindow.on('unmaximize', () => {
     mainWindow.webContents.send('window-state-changed', 'normal');
   });
+
+  mainWindow.on('close', (e) => {
+    if (!isForceClosing && mainWindow && !mainWindow.isDestroyed()) {
+      e.preventDefault();
+      mainWindow.webContents.send('app-before-close');
+      setTimeout(() => {
+        if (!isForceClosing) {
+          isForceClosing = true;
+          if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close();
+        }
+      }, 600);
+    }
+  });
 }
 
 app.whenReady().then(() => {
@@ -77,6 +92,10 @@ ipcMain.on('window-maximize', () => {
   else mainWindow.maximize();
 });
 ipcMain.on('window-close', () => mainWindow.close());
+ipcMain.on('app-ready-to-close', () => {
+  isForceClosing = true;
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close();
+});
 
 // ─── IPC: Pages Storage ────────────────────────────────────────────────────
 ipcMain.handle('get-pages', () => store.get('pages', []));
@@ -89,6 +108,10 @@ ipcMain.handle('save-trash', (_, trash) => { store.set('trash', trash); return t
 // ─── IPC: Folders Storage ─────────────────────────────────────────────────
 ipcMain.handle('get-folders', () => store.get('folders', []));
 ipcMain.handle('save-folders', (_, folders) => { store.set('folders', folders); return true; });
+
+// ─── IPC: Sticky Notes Storage ────────────────────────────────────────────
+ipcMain.handle('get-sticky-notes', () => store.get('stickyNotes', []));
+ipcMain.handle('save-sticky-notes', (_, notes) => { store.set('stickyNotes', notes); return true; });
 
 // ─── IPC: Settings Storage ─────────────────────────────────────────────────
 ipcMain.handle('get-settings', () => store.get('settings', { theme: 'dark', sidebarWidth: 260 }));

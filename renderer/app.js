@@ -11,6 +11,7 @@ const AppState = {
   pages: [],
   trash: [],
   folders: [],           // [{ id, name }]
+  stickyNotes: [],       // [{ id, title, content, color, pinned, floating, x, y, ... }]
   settings: { theme: 'dark', sidebarWidth: 260 },
   activePage: null,
   activeView: 'empty',
@@ -40,18 +41,60 @@ function debounce(fn, delay) {
   };
 }
 
+function extractPlainText(content) {
+  if (!content) return '';
+  try {
+    const parsed = typeof content === 'string' ? JSON.parse(content) : content;
+    const ops = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.ops) ? parsed.ops : null);
+    if (ops) {
+      return ops.map(op => (typeof op.insert === 'string' ? op.insert : '')).join('');
+    }
+  } catch (_) {
+    // fallback to plain string
+  }
+  return String(content);
+}
+
+function getLocalDateString(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function persistCollapsedFolders() {
+  AppState.settings.collapsedFolders = [...AppState.collapsedFolders];
+  persistSettings();
+}
+
+async function flushAllSaves() {
+  if (AppState.activePage && window.EditorModule) {
+    window.EditorModule.saveCurrent();
+  }
+  await Promise.all([
+    window.api.savePages(AppState.pages),
+    window.api.saveFolders(AppState.folders),
+    window.api.saveStickyNotes(AppState.stickyNotes),
+    window.api.saveTrash(AppState.trash),
+    window.api.saveSettings(AppState.settings),
+  ]);
+}
+
 // ── Storage Helpers ──────────────────────────────────────────
 async function loadData() {
-  const [pages, trash, settings, folders] = await Promise.all([
+  const [pages, trash, settings, folders, stickyNotes] = await Promise.all([
     window.api.getPages(),
     window.api.getTrash(),
     window.api.getSettings(),
     window.api.getFolders(),
+    window.api.getStickyNotes(),
   ]);
-  AppState.pages   = pages   || [];
-  AppState.trash   = trash   || [];
-  AppState.folders = folders || [];
-  AppState.settings = settings || { theme: 'dark', sidebarWidth: 260 };
+  AppState.pages       = pages       || [];
+  AppState.trash       = trash       || [];
+  AppState.folders     = folders     || [];
+  AppState.stickyNotes = stickyNotes || [];
+  AppState.settings    = settings    || { theme: 'dark', sidebarWidth: 260 };
+  AppState.collapsedFolders = new Set(Array.isArray(AppState.settings.collapsedFolders) ? AppState.settings.collapsedFolders : []);
 }
 
 const persistPages = debounce(async () => {
@@ -69,6 +112,10 @@ const persistSettings = debounce(async () => {
 const persistFolders = debounce(async () => {
   await window.api.saveFolders(AppState.folders);
 }, 300);
+
+const persistStickyNotes = debounce(async () => {
+  await window.api.saveStickyNotes(AppState.stickyNotes);
+}, 250);
 
 // ── Page CRUD ────────────────────────────────────────────────
 function createPage(icon = '📄', title = '', folderId = null) {
@@ -110,6 +157,39 @@ function updatePage(id, changes) {
 
 
 
+function updateTrashBadge() {
+  const badge = document.getElementById('trash-count-badge');
+  if (!badge) return;
+  const count = AppState.trash.length;
+  badge.textContent = String(count);
+  badge.classList.toggle('hidden', count === 0);
+}
+
+function updateBreadcrumb(page) {
+  const folderEl = document.getElementById('breadcrumb-folder');
+  const sepEl    = document.getElementById('breadcrumb-sep');
+  const titleEl  = document.getElementById('breadcrumb-title');
+  if (!titleEl) return;
+
+  if (!page) {
+    if (folderEl) folderEl.classList.add('hidden');
+    if (sepEl) sepEl.classList.add('hidden');
+    titleEl.textContent = 'Untitled';
+    return;
+  }
+
+  const folder = page.folderId ? AppState.folders.find(f => f.id === page.folderId) : null;
+  if (folder && folderEl && sepEl) {
+    folderEl.textContent = `${folder.icon || '📁'} ${folder.name}`;
+    folderEl.classList.remove('hidden');
+    sepEl.classList.remove('hidden');
+  } else if (folderEl && sepEl) {
+    folderEl.classList.add('hidden');
+    sepEl.classList.add('hidden');
+  }
+  titleEl.textContent = page.title || 'Untitled';
+}
+
 function deletePage(id) {
   const page = getPage(id);
   if (!page) return;
@@ -118,6 +198,7 @@ function deletePage(id) {
   AppState.pages = AppState.pages.filter(p => p.id !== id);
   window.api.savePages(AppState.pages);
   window.api.saveTrash(AppState.trash);
+  updateTrashBadge();
   return page;
 }
 
@@ -146,17 +227,20 @@ function restorePage(id) {
   AppState.trash = AppState.trash.filter(p => p.id !== id);
   window.api.savePages(AppState.pages);
   window.api.saveTrash(AppState.trash);
+  updateTrashBadge();
   return restored;
 }
 
 function permanentlyDeletePage(id) {
   AppState.trash = AppState.trash.filter(p => p.id !== id);
   persistTrash();
+  updateTrashBadge();
 }
 
 function emptyTrash() {
   AppState.trash = [];
   persistTrash();
+  updateTrashBadge();
 }
 
 // ── Tags ─────────────────────────────────────────────────────
@@ -222,6 +306,57 @@ function movePageToFolder(pageId, folderId) {
     folderId: folder ? folder.id : null,
     folderName: folder ? folder.name : null,
   });
+  if (AppState.activePage === pageId) updateBreadcrumb(getPage(pageId));
+  if (window.SidebarModule) window.SidebarModule.render();
+}
+
+function reorderFolders(sourceFolderId, targetFolderId, position = 'before') {
+  if (!sourceFolderId || sourceFolderId === targetFolderId) return;
+  const sourceIdx = AppState.folders.findIndex(f => f.id === sourceFolderId);
+  if (sourceIdx === -1) return;
+
+  const [moved] = AppState.folders.splice(sourceIdx, 1);
+
+  if (!targetFolderId || position === 'end') {
+    AppState.folders.push(moved);
+  } else {
+    const targetIdx = AppState.folders.findIndex(f => f.id === targetFolderId);
+    if (targetIdx === -1) {
+      AppState.folders.push(moved);
+    } else {
+      const insertIdx = position === 'after' ? targetIdx + 1 : targetIdx;
+      AppState.folders.splice(insertIdx, 0, moved);
+    }
+  }
+
+  window.api.saveFolders(AppState.folders);
+  if (window.SidebarModule) window.SidebarModule.render();
+}
+
+function reorderPage(sourcePageId, targetPageId, position = 'before') {
+  if (!sourcePageId || sourcePageId === targetPageId) return;
+  const sourceIdx = AppState.pages.findIndex(p => p.id === sourcePageId);
+  if (sourceIdx === -1) return;
+
+  const targetPage = getPage(targetPageId);
+  if (!targetPage) return;
+
+  const [moved] = AppState.pages.splice(sourceIdx, 1);
+  const folder = targetPage.folderId ? AppState.folders.find(f => f.id === targetPage.folderId) : null;
+  moved.folderId = folder ? folder.id : null;
+  moved.folderName = folder ? folder.name : null;
+  moved.updatedAt = Date.now();
+
+  const targetIdx = AppState.pages.findIndex(p => p.id === targetPageId);
+  if (targetIdx === -1) {
+    AppState.pages.push(moved);
+  } else {
+    const insertIdx = position === 'after' ? targetIdx + 1 : targetIdx;
+    AppState.pages.splice(insertIdx, 0, moved);
+  }
+
+  window.api.savePages(AppState.pages);
+  if (AppState.activePage === sourcePageId) updateBreadcrumb(moved);
   if (window.SidebarModule) window.SidebarModule.render();
 }
 
@@ -290,6 +425,7 @@ async function exportOfflineBackup() {
     exportedAt: new Date().toISOString(),
     pages: AppState.pages,
     folders: AppState.folders,
+    stickyNotes: AppState.stickyNotes,
     trash: AppState.trash,
     settings: AppState.settings,
   };
@@ -369,19 +505,24 @@ function openImportModal(backupData) {
 
 async function applyImportData(backupData, mode) {
   if (mode === 'replace') {
-    AppState.pages   = backupData.pages   || [];
-    AppState.folders = backupData.folders || [];
-    AppState.trash   = backupData.trash   || [];
+    AppState.pages       = backupData.pages       || [];
+    AppState.folders     = backupData.folders     || [];
+    AppState.stickyNotes = backupData.stickyNotes || [];
+    AppState.trash       = backupData.trash       || [];
     if (backupData.settings) AppState.settings = { ...AppState.settings, ...backupData.settings };
   } else {
     const existingPageIds   = new Set(AppState.pages.map(p => p.id));
     const existingFolderIds = new Set(AppState.folders.map(f => f.id));
+    const existingStickyIds = new Set(AppState.stickyNotes.map(n => n.id));
 
     (backupData.folders || []).forEach(f => {
       if (!existingFolderIds.has(f.id)) AppState.folders.push(f);
     });
     (backupData.pages || []).forEach(p => {
       if (!existingPageIds.has(p.id)) AppState.pages.push(p);
+    });
+    (backupData.stickyNotes || []).forEach(n => {
+      if (!existingStickyIds.has(n.id)) AppState.stickyNotes.push(n);
     });
     (backupData.trash || []).forEach(t => {
       if (!AppState.trash.some(existing => existing.id === t.id)) AppState.trash.push(t);
@@ -390,10 +531,13 @@ async function applyImportData(backupData, mode) {
 
   await window.api.savePages(AppState.pages);
   await window.api.saveFolders(AppState.folders);
+  await window.api.saveStickyNotes(AppState.stickyNotes);
   await window.api.saveTrash(AppState.trash);
   await window.api.saveSettings(AppState.settings);
 
   if (window.SidebarModule) window.SidebarModule.render();
+  if (window.StickyNotesModule) window.StickyNotesModule.render();
+  updateTrashBadge();
 
   if (AppState.pages.length > 0) {
     navigateToPage(AppState.pages[0].id);
@@ -486,11 +630,17 @@ function navigateToPage(id) {
   }
 
   AppState.activePage = id;
+  AppState.settings.lastActivePage = id;
+  persistSettings();
+  if (window.StickyNotesModule && window.StickyNotesModule.closeIfBoardMode) {
+    window.StickyNotesModule.closeIfBoardMode();
+  }
   showView('editor');
 
   if (window.SidebarModule) window.SidebarModule.setActive(id);
   if (window.EditorModule && AppState.editorReady) window.EditorModule.loadPage(page);
 
+  updateBreadcrumb(page);
   updateBookmarkBtn(page.bookmarked || false);
 }
 
@@ -502,15 +652,23 @@ function applyTheme(theme) {
   persistSettings();
 
   const themeBtn = document.getElementById('btn-theme');
-  const icon = themeBtn.querySelector('i');
-  const label = themeBtn.querySelector('span');
+  const topThemeBtn = document.getElementById('btn-topbar-theme');
 
-  if (theme === 'dark') {
-    icon.setAttribute('data-lucide', 'moon');
-    label.textContent = 'Dark Mode';
-  } else {
-    icon.setAttribute('data-lucide', 'sun');
-    label.textContent = 'Light Mode';
+  if (themeBtn) {
+    const icon = themeBtn.querySelector('i');
+    const label = themeBtn.querySelector('span');
+    if (theme === 'dark') {
+      if (icon) icon.setAttribute('data-lucide', 'moon');
+      if (label) label.textContent = 'Dark';
+    } else {
+      if (icon) icon.setAttribute('data-lucide', 'sun');
+      if (label) label.textContent = 'Light';
+    }
+  }
+
+  if (topThemeBtn) {
+    const topIcon = topThemeBtn.querySelector('i');
+    if (topIcon) topIcon.setAttribute('data-lucide', theme === 'dark' ? 'moon' : 'sun');
   }
   refreshIcons();
 }
@@ -536,10 +694,21 @@ function renderTrashView() {
   AppState.trash.forEach(page => {
     const li = document.createElement('li');
     li.className = 'trash-item';
+    const deletedDate = page.deletedAt ? new Date(page.deletedAt).toLocaleDateString() : '';
+    const metaParts = [];
+    if (page.folderName) metaParts.push(`From ${page.folderName}`);
+    if (deletedDate) metaParts.push(`Deleted ${deletedDate}`);
+    const metaHtml = metaParts.length > 0
+      ? `<span class="trash-item-meta">${escapeHtmlGlobal(metaParts.join(' · '))}</span>`
+      : '';
+
     li.innerHTML = `
       <div class="trash-item-info">
-        <span class="trash-item-icon">${page.icon || '📄'}</span>
-        <span>${escapeHtmlGlobal(page.title || 'Untitled')}</span>
+        <span class="trash-item-icon">${escapeHtmlGlobal(page.icon || '📄')}</span>
+        <div class="trash-item-text">
+          <span>${escapeHtmlGlobal(page.title || 'Untitled')}</span>
+          ${metaHtml}
+        </div>
       </div>
       <div class="trash-item-actions">
         <button class="restore-btn" data-id="${page.id}">
@@ -582,10 +751,21 @@ function initWindowControls() {
 
   window.api.onWindowStateChanged((state) => {
     const icon = document.querySelector('#btn-maximize i');
-    if (state === 'maximized') icon.setAttribute('data-lucide', 'minimize-2');
-    else icon.setAttribute('data-lucide', 'maximize-2');
-    refreshIcons();
+    if (icon) {
+      if (state === 'maximized') icon.setAttribute('data-lucide', 'minimize-2');
+      else icon.setAttribute('data-lucide', 'maximize-2');
+      refreshIcons();
+    }
   });
+
+  if (window.api.onBeforeClose) {
+    window.api.onBeforeClose(async () => {
+      try {
+        await flushAllSaves();
+      } catch (_) {}
+      if (window.api.readyToClose) window.api.readyToClose();
+    });
+  }
 }
 
 // ── Sidebar Resize ───────────────────────────────────────────
@@ -621,16 +801,134 @@ function initSidebarResize() {
   });
 }
 
+function openShortcutsModal() {
+  const overlay = document.getElementById('shortcuts-overlay');
+  if (overlay) {
+    overlay.classList.remove('hidden');
+    refreshIcons();
+  }
+}
+
+function closeShortcutsModal() {
+  const overlay = document.getElementById('shortcuts-overlay');
+  if (overlay) overlay.classList.add('hidden');
+}
+
+function toggleFocusMode() {
+  document.body.classList.toggle('focus-mode');
+  const btnFocusMode = document.getElementById('btn-focus-mode');
+  if (btnFocusMode) {
+    const icon = btnFocusMode.querySelector('i');
+    if (icon) {
+      icon.setAttribute('data-lucide', document.body.classList.contains('focus-mode') ? 'minimize' : 'maximize');
+    }
+    refreshIcons();
+  }
+}
+
+function toggleSidebarVisibility() {
+  document.body.classList.toggle('sidebar-collapsed');
+}
+
 // ── Keyboard Shortcuts ───────────────────────────────────────
 function initKeyboardShortcuts() {
   document.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+    const mod = e.ctrlKey || e.metaKey;
+    const key = e.key.toLowerCase();
+
+    if (mod && key === 'k') {
       e.preventDefault();
       if (window.SearchModule) window.SearchModule.open();
+      return;
     }
-    if ((e.ctrlKey || e.metaKey) && e.key === 'n') {
+    if (mod && !e.shiftKey && !e.altKey && key === 'n') {
       e.preventDefault();
       createNewPageAndNavigate();
+      return;
+    }
+    if (mod && e.shiftKey && key === 'n') {
+      e.preventDefault();
+      const btnFolder = document.getElementById('btn-new-folder');
+      if (btnFolder) btnFolder.click();
+      return;
+    }
+    if (mod && !e.shiftKey && key === 's') {
+      e.preventDefault();
+      flushAllSaves().then(() => showToast('All changes saved'));
+      return;
+    }
+    if (mod && e.shiftKey && !e.altKey && key === 's') {
+      e.preventDefault();
+      if (window.StickyNotesModule) window.StickyNotesModule.togglePanel();
+      return;
+    }
+    if (mod && e.altKey && key === 's') {
+      e.preventDefault();
+      if (window.StickyNotesModule) {
+        const note = window.StickyNotesModule.createNote();
+        window.StickyNotesModule.openPanel(note.id);
+      }
+      return;
+    }
+    if (mod && !e.shiftKey && key === 'd') {
+      e.preventDefault();
+      const btnDaily = document.getElementById('btn-daily-note');
+      if (btnDaily) btnDaily.click();
+      return;
+    }
+    if (mod && e.key === '\\') {
+      e.preventDefault();
+      toggleSidebarVisibility();
+      return;
+    }
+    if (mod && e.shiftKey && key === 'f') {
+      e.preventDefault();
+      toggleFocusMode();
+      return;
+    }
+    if (mod && e.shiftKey && key === 'o') {
+      e.preventDefault();
+      if (window.OutlineModule) window.OutlineModule.toggle();
+      return;
+    }
+    if (mod && e.shiftKey && key === 'g') {
+      e.preventDefault();
+      if (AppState.activeView === 'graph') {
+        if (AppState.pages.length > 0) navigateToPage(AppState.activePage || AppState.pages[0].id);
+        else showView('empty');
+      } else {
+        AppState.activePage = null;
+        if (window.SidebarModule) window.SidebarModule.setActive(null);
+        showView('graph');
+      }
+      return;
+    }
+    if (mod && e.shiftKey && key === 't') {
+      e.preventDefault();
+      toggleTheme();
+      return;
+    }
+    if ((mod && e.key === '/') || e.key === 'F1') {
+      e.preventDefault();
+      const sc = document.getElementById('shortcuts-overlay');
+      if (sc && !sc.classList.contains('hidden')) closeShortcutsModal();
+      else openShortcutsModal();
+      return;
+    }
+    if (e.key === 'Escape') {
+      const sc = document.getElementById('shortcuts-overlay');
+      if (sc && !sc.classList.contains('hidden')) {
+        closeShortcutsModal();
+        return;
+      }
+      const tpl = document.getElementById('templates-overlay');
+      if (tpl && !tpl.classList.contains('hidden')) {
+        tpl.classList.add('hidden');
+        return;
+      }
+      if (document.body.classList.contains('focus-mode')) {
+        toggleFocusMode();
+      }
     }
   });
 }
@@ -761,14 +1059,44 @@ async function initApp() {
     AppState.editorReady = true;
   }
 
-  if (window.SidebarModule) window.SidebarModule.init();
-  if (window.SearchModule)  window.SearchModule.init();
-  if (window.DiagramModule) window.DiagramModule.init();
-  if (window.OutlineModule) window.OutlineModule.init();
+  if (window.SidebarModule)     window.SidebarModule.init();
+  if (window.SearchModule)      window.SearchModule.init();
+  if (window.DiagramModule)     window.DiagramModule.init();
+  if (window.OutlineModule)     window.OutlineModule.init();
+  if (window.StickyNotesModule) window.StickyNotesModule.init();
 
   document.getElementById('btn-new-page').addEventListener('click', createNewPageAndNavigate);
   document.getElementById('btn-create-first').addEventListener('click', createNewPageAndNavigate);
   document.getElementById('btn-theme').addEventListener('click', toggleTheme);
+
+  const btnTopbarTheme = document.getElementById('btn-topbar-theme');
+  if (btnTopbarTheme) btnTopbarTheme.addEventListener('click', toggleTheme);
+
+  const btnTopbarSearch = document.getElementById('btn-topbar-search');
+  if (btnTopbarSearch) {
+    btnTopbarSearch.addEventListener('click', () => {
+      if (window.SearchModule) window.SearchModule.open();
+    });
+  }
+
+  const btnWelcomeDaily = document.getElementById('btn-welcome-daily');
+  if (btnWelcomeDaily) {
+    btnWelcomeDaily.addEventListener('click', () => document.getElementById('btn-daily-note').click());
+  }
+
+  const btnWelcomeTemplates = document.getElementById('btn-welcome-templates');
+  if (btnWelcomeTemplates) {
+    btnWelcomeTemplates.addEventListener('click', () => document.getElementById('btn-templates').click());
+  }
+
+  const btnWelcomeSticky = document.getElementById('btn-welcome-sticky');
+  if (btnWelcomeSticky) {
+    btnWelcomeSticky.addEventListener('click', () => {
+      if (window.StickyNotesModule) window.StickyNotesModule.openPanel();
+    });
+  }
+
+  updateTrashBadge();
 
   document.getElementById('btn-new-folder').addEventListener('click', () => {
     const folder = createFolder('New Folder');
@@ -804,9 +1132,30 @@ async function initApp() {
   }
 
   document.getElementById('btn-empty-trash').addEventListener('click', () => {
-    emptyTrash();
-    renderTrashView();
+    if (AppState.trash.length === 0) return;
+    if (confirm(`Permanently delete all ${AppState.trash.length} item(s) in Trash? This cannot be undone.`)) {
+      emptyTrash();
+      renderTrashView();
+    }
   });
+
+  const btnShortcuts = document.getElementById('btn-shortcuts');
+  if (btnShortcuts) btnShortcuts.addEventListener('click', openShortcutsModal);
+  const btnCloseShortcuts = document.getElementById('btn-close-shortcuts');
+  if (btnCloseShortcuts) btnCloseShortcuts.addEventListener('click', closeShortcutsModal);
+  const shortcutsOverlay = document.getElementById('shortcuts-overlay');
+  if (shortcutsOverlay) {
+    shortcutsOverlay.addEventListener('click', (e) => {
+      if (e.target === shortcutsOverlay) closeShortcutsModal();
+    });
+  }
+
+  const templatesOverlay = document.getElementById('templates-overlay');
+  if (templatesOverlay) {
+    templatesOverlay.addEventListener('click', (e) => {
+      if (e.target === templatesOverlay) templatesOverlay.classList.add('hidden');
+    });
+  }
 
   document.getElementById('btn-search').addEventListener('click', () => {
     if (window.SearchModule) window.SearchModule.open();
@@ -835,9 +1184,9 @@ async function initApp() {
     });
   }
 
-  // Daily Notes
+  // Daily Notes (uses local calendar date)
   document.getElementById('btn-daily-note').addEventListener('click', () => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = getLocalDateString();
     const existing = AppState.pages.find(p => p.title === today);
     if (existing) {
       navigateToPage(existing.id);
@@ -923,7 +1272,10 @@ async function initApp() {
 
   showView('empty');
 
-  if (AppState.pages.length > 0) {
+  const lastId = AppState.settings.lastActivePage;
+  if (lastId && getPage(lastId)) {
+    navigateToPage(lastId);
+  } else if (AppState.pages.length > 0) {
     navigateToPage(AppState.pages[0].id);
   }
 
@@ -970,8 +1322,8 @@ function createFromTemplate(type) {
   }
 
   const page = createPage(icon, title);
-  page.content = JSON.stringify(delta);
-  
+  updatePage(page.id, { content: JSON.stringify({ ops: delta }) });
+
   if (window.SidebarModule) window.SidebarModule.render();
   navigateToPage(page.id);
   showToast(`Created page from ${type} template!`);
@@ -1026,71 +1378,89 @@ async function exportToPdf(pageId) {
 }
 
 // ── Knowledge Graph Logic ────────────────────────────────────
+let graphNetworkInstance = null;
+
 function renderGraphView() {
   const container = document.getElementById('graph-container');
   if (!container || !window.vis) return;
 
+  if (graphNetworkInstance) {
+    graphNetworkInstance.destroy();
+    graphNetworkInstance = null;
+  }
+  container.innerHTML = '';
+
+  if (AppState.pages.length === 0) {
+    container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-muted);font-size:14px;">Create pages and link them with [[Page Title]] to explore your Knowledge Graph.</div>';
+    return;
+  }
+
+  const isLight = document.body.classList.contains('theme-light');
+  const nodeBg     = isLight ? '#f8fafc' : '#161820';
+  const nodeBorder = isLight ? '#cbd5e1' : '#2e3344';
+  const nodeText   = isLight ? '#0f172a' : '#f4f4f6';
+  const accentHex  = isLight ? '#4f46e5' : '#6366f1';
+  const hiBg       = isLight ? '#e0e7ff' : '#25294a';
+
   const nodes = new vis.DataSet();
   const edges = new vis.DataSet();
 
-  // Create nodes
   AppState.pages.forEach(p => {
     nodes.add({
       id: p.id,
-      label: p.title,
+      label: `${p.icon || '📄'} ${p.title || 'Untitled'}`,
       shape: 'box',
+      margin: 10,
+      borderWidth: 1.5,
       color: {
-        background: 'var(--bg-elevated)',
-        border: 'var(--border)',
-        highlight: { background: 'var(--accent-dim)', border: 'var(--accent)' }
+        background: nodeBg,
+        border: nodeBorder,
+        highlight: { background: hiBg, border: accentHex },
+        hover: { background: hiBg, border: accentHex },
       },
-      font: { color: 'var(--text-primary)', face: 'var(--font)', size: 14 }
+      font: { color: nodeText, face: 'Inter, Segoe UI, sans-serif', size: 13 },
     });
   });
 
-  // Extract edges by parsing content for [[Page Name]]
   const linkRegex = /\[\[(.*?)\]\]/g;
   AppState.pages.forEach(p => {
     if (!p.content) return;
-    try {
-      const delta = JSON.parse(p.content);
-      let fullText = '';
-      delta.forEach(op => { if (typeof op.insert === 'string') fullText += op.insert; });
-      
-      let match;
-      while ((match = linkRegex.exec(fullText)) !== null) {
-        const targetTitle = match[1].trim();
-        const targetPage = AppState.pages.find(tp => tp.title.toLowerCase() === targetTitle.toLowerCase());
-        if (targetPage && targetPage.id !== p.id) {
-          edges.add({
-            from: p.id,
-            to: targetPage.id,
-            arrows: 'to',
-            color: 'var(--accent)',
-            smooth: { type: 'continuous' }
-          });
-        }
+    const fullText = extractPlainText(p.content);
+    let match;
+    linkRegex.lastIndex = 0;
+    while ((match = linkRegex.exec(fullText)) !== null) {
+      const targetTitle = match[1].trim();
+      if (!targetTitle) continue;
+      const targetPage = AppState.pages.find(
+        tp => (tp.title || 'Untitled').trim().toLowerCase() === targetTitle.toLowerCase()
+      );
+      if (targetPage && targetPage.id !== p.id) {
+        edges.add({
+          from: p.id,
+          to: targetPage.id,
+          arrows: 'to',
+          color: { color: accentHex, highlight: accentHex },
+          smooth: { type: 'continuous' },
+        });
       }
-    } catch (e) {
-      // ignore
     }
   });
 
   const data = { nodes, edges };
   const options = {
     physics: {
-      forceAtlas2Based: { gravitationalConstant: -50, centralGravity: 0.01, springLength: 100, springConstant: 0.08 },
+      forceAtlas2Based: { gravitationalConstant: -50, centralGravity: 0.01, springLength: 110, springConstant: 0.08 },
       maxVelocity: 50,
       solver: 'forceAtlas2Based',
       timestep: 0.35,
-      stabilization: { iterations: 150 }
+      stabilization: { iterations: 150 },
     },
-    interaction: { hover: true, tooltipDelay: 200 }
+    interaction: { hover: true, tooltipDelay: 200 },
   };
 
-  const network = new vis.Network(container, data, options);
-  
-  network.on('doubleClick', (params) => {
+  graphNetworkInstance = new vis.Network(container, data, options);
+
+  graphNetworkInstance.on('doubleClick', (params) => {
     if (params.nodes.length > 0) {
       navigateToPage(params.nodes[0]);
     }
@@ -1115,6 +1485,13 @@ window.App = {
   openEmojiPicker,
   renderTrashView,
   persistPages,
+  persistSettings,
+  persistStickyNotes,
+  persistCollapsedFolders,
+  extractPlainText,
+  getLocalDateString,
+  generateId,
+  reorderPage,
   toggleBookmark,
   updateBookmarkBtn,
   exportToMarkdown,
@@ -1127,6 +1504,7 @@ window.App = {
   updateFolderIcon,
   deleteFolder,
   movePageToFolder,
+  reorderFolders,
   openMoveFolderDialog,
   // Tag API
   addTagToPage,

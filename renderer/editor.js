@@ -131,6 +131,19 @@ function registerSketchBlot() {
   Quill.register(SketchBlot, true);
 }
 
+let DividerBlotRegistered = false;
+function registerDividerBlot() {
+  if (DividerBlotRegistered) return;
+  DividerBlotRegistered = true;
+
+  const BlockEmbed = Quill.import('blots/block/embed');
+  class DividerBlot extends BlockEmbed {}
+  DividerBlot.blotName = 'divider';
+  DividerBlot.tagName = 'hr';
+  DividerBlot.className = 'editor-divider';
+  Quill.register(DividerBlot, true);
+}
+
 const EditorModule = (() => {
   let quill = null;
   let saveTimer = null;
@@ -147,6 +160,7 @@ const EditorModule = (() => {
 
     registerDiagramBlot();
     registerSketchBlot();
+    registerDividerBlot();
 
     quill = new Quill('#quill-editor', {
       theme: 'snow',
@@ -154,7 +168,7 @@ const EditorModule = (() => {
         syntax: true,
         toolbar: '#toolbar',
       },
-      placeholder: 'Start writing something wonderful…',
+      placeholder: 'Start writing, or type / for commands and [[ to link pages…',
     });
 
     // Track text changes (pure save scheduling, no DOM node replacement)
@@ -166,6 +180,8 @@ const EditorModule = (() => {
       scheduleOutlineUpdate();
       updateWordCount();
     });
+
+    initInlineEditorMenus();
 
     // Initial word count update when editor is ready
     updateWordCount();
@@ -235,6 +251,46 @@ const EditorModule = (() => {
 
   let fabricCanvas = null;
   let activeSketchBlot = null; // If editing an existing sketch
+  let currentSketchTool = 'pen';
+  let currentSketchColor = '#000000';
+  let sketchShapeDrawing = false;
+  let sketchStartPt = null;
+  let sketchActiveObj = null;
+
+  function setSketchTool(tool) {
+    currentSketchTool = tool;
+    const map = {
+      select: 'tool-select',
+      pen:    'tool-pen',
+      rect:   'tool-rect',
+      circle: 'tool-circle',
+      arrow:  'tool-arrow',
+      text:   'tool-text',
+    };
+    Object.values(map).forEach(id => {
+      const btn = document.getElementById(id);
+      if (btn) btn.classList.remove('active');
+    });
+    const activeBtn = document.getElementById(map[tool]);
+    if (activeBtn) activeBtn.classList.add('active');
+
+    if (!fabricCanvas) return;
+    fabricCanvas.isDrawingMode = tool === 'pen';
+    fabricCanvas.selection = tool === 'select';
+    fabricCanvas.defaultCursor = tool === 'select' ? 'default' : 'crosshair';
+    fabricCanvas.forEachObject(obj => {
+      obj.selectable = tool === 'select';
+      obj.evented = tool === 'select';
+    });
+    if (tool !== 'select') fabricCanvas.discardActiveObject();
+    fabricCanvas.renderAll();
+  }
+
+  function closeSketchpad() {
+    const overlay = document.getElementById('sketch-overlay');
+    if (overlay) overlay.classList.add('hidden');
+    activeSketchBlot = null;
+  }
 
   function initSketchpad() {
     const btnSketch = document.getElementById('btn-insert-sketch');
@@ -249,20 +305,36 @@ const EditorModule = (() => {
       openSketchpad();
     });
 
-    btnCancel.addEventListener('click', () => {
-      overlay.classList.add('hidden');
+    btnCancel.addEventListener('click', closeSketchpad);
+
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) closeSketchpad();
     });
 
     btnSave.addEventListener('click', () => {
       saveSketchpad();
-      overlay.classList.add('hidden');
+      closeSketchpad();
     });
 
     btnClear.addEventListener('click', () => {
       if (fabricCanvas) {
         fabricCanvas.clear();
         fabricCanvas.backgroundColor = '#ffffff';
+        fabricCanvas.renderAll();
       }
+    });
+
+    const toolBindings = [
+      ['tool-select', 'select'],
+      ['tool-pen',    'pen'],
+      ['tool-rect',   'rect'],
+      ['tool-circle', 'circle'],
+      ['tool-arrow',  'arrow'],
+      ['tool-text',   'text'],
+    ];
+    toolBindings.forEach(([id, tool]) => {
+      const btn = document.getElementById(id);
+      if (btn) btn.addEventListener('click', () => setSketchTool(tool));
     });
 
     // Color buttons
@@ -270,10 +342,43 @@ const EditorModule = (() => {
       btn.addEventListener('click', (e) => {
         document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
         e.target.classList.add('active');
+        currentSketchColor = e.target.style.backgroundColor || '#000000';
         if (fabricCanvas) {
-          fabricCanvas.freeDrawingBrush.color = e.target.style.backgroundColor || '#000';
+          fabricCanvas.freeDrawingBrush.color = currentSketchColor;
+          const activeObj = fabricCanvas.getActiveObject();
+          if (activeObj) {
+            if (activeObj.type === 'i-text') activeObj.set('fill', currentSketchColor);
+            else if (activeObj.set) activeObj.set('stroke', currentSketchColor);
+            fabricCanvas.renderAll();
+          }
         }
       });
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (overlay.classList.contains('hidden')) return;
+      if (e.key === 'Escape') {
+        closeSketchpad();
+        return;
+      }
+      if (!fabricCanvas) return;
+      const activeObj = fabricCanvas.getActiveObject();
+      if (activeObj && activeObj.isEditing) return;
+
+      const k = e.key.toLowerCase();
+      if (k === 'v') setSketchTool('select');
+      else if (k === 'p') setSketchTool('pen');
+      else if (k === 'r') setSketchTool('rect');
+      else if (k === 'c') setSketchTool('circle');
+      else if (k === 'a') setSketchTool('arrow');
+      else if (k === 't') setSketchTool('text');
+      else if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (activeObj) {
+          fabricCanvas.remove(activeObj);
+          fabricCanvas.discardActiveObject();
+          fabricCanvas.renderAll();
+        }
+      }
     });
 
     // Handle double-click on sketch block in Quill to re-edit
@@ -290,6 +395,123 @@ const EditorModule = (() => {
     });
   }
 
+  function attachSketchCanvasListeners() {
+    if (!fabricCanvas) return;
+
+    fabricCanvas.on('mouse:down', (opt) => {
+      if (currentSketchTool === 'pen' || currentSketchTool === 'select') return;
+      const pointer = fabricCanvas.getPointer(opt.e);
+
+      if (currentSketchTool === 'text') {
+        const txt = new fabric.IText('Text', {
+          left: pointer.x,
+          top: pointer.y,
+          fill: currentSketchColor,
+          fontSize: 18,
+          fontFamily: 'Inter, sans-serif',
+        });
+        fabricCanvas.add(txt);
+        fabricCanvas.setActiveObject(txt);
+        setSketchTool('select');
+        txt.enterEditing();
+        txt.selectAll();
+        return;
+      }
+
+      sketchShapeDrawing = true;
+      sketchStartPt = pointer;
+
+      if (currentSketchTool === 'rect') {
+        sketchActiveObj = new fabric.Rect({
+          left: pointer.x,
+          top: pointer.y,
+          width: 0,
+          height: 0,
+          fill: 'transparent',
+          stroke: currentSketchColor,
+          strokeWidth: 2.5,
+          rx: 4,
+          ry: 4,
+        });
+        fabricCanvas.add(sketchActiveObj);
+      } else if (currentSketchTool === 'circle') {
+        sketchActiveObj = new fabric.Ellipse({
+          left: pointer.x,
+          top: pointer.y,
+          rx: 0,
+          ry: 0,
+          fill: 'transparent',
+          stroke: currentSketchColor,
+          strokeWidth: 2.5,
+        });
+        fabricCanvas.add(sketchActiveObj);
+      } else if (currentSketchTool === 'arrow') {
+        sketchActiveObj = new fabric.Line([pointer.x, pointer.y, pointer.x, pointer.y], {
+          stroke: currentSketchColor,
+          strokeWidth: 2.5,
+        });
+        fabricCanvas.add(sketchActiveObj);
+      }
+    });
+
+    fabricCanvas.on('mouse:move', (opt) => {
+      if (!sketchShapeDrawing || !sketchActiveObj || !sketchStartPt) return;
+      const pointer = fabricCanvas.getPointer(opt.e);
+
+      if (currentSketchTool === 'rect') {
+        sketchActiveObj.set({
+          left: Math.min(sketchStartPt.x, pointer.x),
+          top: Math.min(sketchStartPt.y, pointer.y),
+          width: Math.abs(pointer.x - sketchStartPt.x),
+          height: Math.abs(pointer.y - sketchStartPt.y),
+        });
+      } else if (currentSketchTool === 'circle') {
+        sketchActiveObj.set({
+          left: Math.min(sketchStartPt.x, pointer.x),
+          top: Math.min(sketchStartPt.y, pointer.y),
+          rx: Math.abs(pointer.x - sketchStartPt.x) / 2,
+          ry: Math.abs(pointer.y - sketchStartPt.y) / 2,
+        });
+      } else if (currentSketchTool === 'arrow') {
+        sketchActiveObj.set({ x2: pointer.x, y2: pointer.y });
+      }
+      fabricCanvas.renderAll();
+    });
+
+    fabricCanvas.on('mouse:up', (opt) => {
+      if (!sketchShapeDrawing) return;
+      sketchShapeDrawing = false;
+
+      if (currentSketchTool === 'arrow' && sketchStartPt && sketchActiveObj) {
+        const pointer = fabricCanvas.getPointer(opt.e);
+        const dx = pointer.x - sketchStartPt.x;
+        const dy = pointer.y - sketchStartPt.y;
+        if (Math.hypot(dx, dy) > 8) {
+          const angle = Math.atan2(dy, dx) * (180 / Math.PI) + 90;
+          const head = new fabric.Triangle({
+            left: pointer.x,
+            top: pointer.y,
+            originX: 'center',
+            originY: 'center',
+            angle,
+            width: 12,
+            height: 14,
+            fill: currentSketchColor,
+          });
+          const group = new fabric.Group([sketchActiveObj, head]);
+          fabricCanvas.remove(sketchActiveObj);
+          fabricCanvas.add(group);
+        } else {
+          fabricCanvas.remove(sketchActiveObj);
+        }
+        fabricCanvas.renderAll();
+      }
+
+      sketchActiveObj = null;
+      sketchStartPt = null;
+    });
+  }
+
   function openSketchpad(existingState = null, blotNode = null) {
     activeSketchBlot = blotNode;
     const overlay = document.getElementById('sketch-overlay');
@@ -302,19 +524,25 @@ const EditorModule = (() => {
       });
       fabricCanvas.freeDrawingBrush.width = 3;
       fabricCanvas.freeDrawingBrush.color = '#000000';
+      attachSketchCanvasListeners();
     }
 
-    // Reset UI
     if (fabricCanvas) {
       document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
       document.getElementById('sketch-color-black').classList.add('active');
+      currentSketchColor = '#000000';
       fabricCanvas.freeDrawingBrush.color = '#000000';
-      
+      setSketchTool('pen');
+
       if (existingState) {
-        fabricCanvas.loadFromJSON(existingState, fabricCanvas.renderAll.bind(fabricCanvas));
+        fabricCanvas.loadFromJSON(existingState, () => {
+          fabricCanvas.backgroundColor = '#ffffff';
+          fabricCanvas.renderAll();
+        });
       } else {
         fabricCanvas.clear();
         fabricCanvas.backgroundColor = '#ffffff';
+        fabricCanvas.renderAll();
       }
     }
   }
@@ -393,8 +621,13 @@ const EditorModule = (() => {
     
     const wordCountEl = document.getElementById('word-count');
     const charCountEl = document.getElementById('char-count');
+    const readTimeEl  = document.getElementById('reading-time');
     if (wordCountEl) wordCountEl.textContent = `${wordCount} words`;
     if (charCountEl) charCountEl.textContent = `${charCount} characters`;
+    if (readTimeEl) {
+      const mins = Math.ceil(wordCount / 200);
+      readTimeEl.textContent = wordCount === 0 ? '< 1 min read' : `${mins} min read`;
+    }
   }
 
   function loadPage(page) {
@@ -426,6 +659,7 @@ const EditorModule = (() => {
     }
 
     showSaveState('idle');
+    updateWordCount();
 
     if (window.OutlineModule) window.OutlineModule.update();
     renderBacklinks(page);
@@ -447,20 +681,19 @@ const EditorModule = (() => {
     if (!section || !list) return;
 
     list.innerHTML = '';
+    if (!currentPage.title || !currentPage.title.trim()) {
+      section.classList.add('hidden');
+      return;
+    }
+
     const backlinks = [];
-    const linkRegex = new RegExp(`\\[\\[${escapeRegExp(currentPage.title)}\\]\\]`, 'gi');
+    const linkRegex = new RegExp(`\\[\\[${escapeRegExp(currentPage.title.trim())}\\]\\]`, 'i');
 
     window.App.state.pages.forEach(p => {
       if (p.id === currentPage.id || !p.content) return;
-      try {
-        const delta = JSON.parse(p.content);
-        let fullText = '';
-        delta.forEach(op => { if (typeof op.insert === 'string') fullText += op.insert; });
-        if (linkRegex.test(fullText)) {
-          backlinks.push(p);
-        }
-      } catch (e) {
-        if (linkRegex.test(p.content)) backlinks.push(p);
+      const fullText = window.App.extractPlainText(p.content);
+      if (linkRegex.test(fullText)) {
+        backlinks.push(p);
       }
     });
 
@@ -468,7 +701,7 @@ const EditorModule = (() => {
       section.classList.remove('hidden');
       backlinks.forEach(bl => {
         const li = document.createElement('li');
-        li.textContent = `📄 ${bl.title}`;
+        li.textContent = `${bl.icon || '📄'} ${bl.title || 'Untitled'}`;
         li.addEventListener('click', () => {
           if (window.App && window.App.navigateToPage) {
             window.App.navigateToPage(bl.id);
@@ -479,6 +712,242 @@ const EditorModule = (() => {
     } else {
       section.classList.add('hidden');
     }
+  }
+
+  // ── Slash Commands (/) & [[Wiki-Link]] Autocomplete ─────────
+  const SLASH_COMMANDS = [
+    { id: 'h1',       label: 'Heading 1',       desc: 'Large section heading',      icon: 'heading-1' },
+    { id: 'h2',       label: 'Heading 2',       desc: 'Medium section heading',     icon: 'heading-2' },
+    { id: 'h3',       label: 'Heading 3',       desc: 'Small section heading',      icon: 'type' },
+    { id: 'todo',     label: 'Checklist',       desc: 'Track tasks with checkboxes', icon: 'check-square' },
+    { id: 'bullet',   label: 'Bullet List',     desc: 'Create a bulleted list',     icon: 'list' },
+    { id: 'numbered', label: 'Numbered List',   desc: 'Create a numbered list',     icon: 'list' },
+    { id: 'quote',    label: 'Blockquote',      desc: 'Highlight a quote or callout', icon: 'file-text' },
+    { id: 'code',     label: 'Code Block',      desc: 'Insert formatted code',      icon: 'code' },
+    { id: 'divider',  label: 'Divider',         desc: 'Insert a horizontal line',   icon: 'minus' },
+    { id: 'diagram',  label: 'Mermaid Diagram', desc: 'Open diagram builder',       icon: 'git-merge' },
+    { id: 'sketch',   label: 'Sketch Canvas',   desc: 'Draw & insert a whiteboard', icon: 'pen-tool' },
+    { id: 'date',     label: "Today's Date",    desc: 'Insert current local date',  icon: 'calendar' },
+  ];
+
+  let inlineMenuEl = null;
+  let inlineMenuMode = null; // 'slash' | 'wikilink'
+  let inlineMenuItems = [];
+  let inlineMenuIndex = 0;
+  let inlineTriggerRange = null;
+
+  function ensureInlineMenuEl() {
+    if (inlineMenuEl) return inlineMenuEl;
+    inlineMenuEl = document.createElement('div');
+    inlineMenuEl.id = 'editor-inline-menu';
+    inlineMenuEl.className = 'editor-inline-menu hidden';
+    document.body.appendChild(inlineMenuEl);
+    return inlineMenuEl;
+  }
+
+  function closeInlineMenu() {
+    inlineMenuMode = null;
+    inlineMenuItems = [];
+    inlineMenuIndex = 0;
+    inlineTriggerRange = null;
+    if (inlineMenuEl) inlineMenuEl.classList.add('hidden');
+  }
+
+  function positionInlineMenu(caretIndex) {
+    if (!inlineMenuEl || !quill) return;
+    const bounds = quill.getBounds(caretIndex);
+    const rootRect = quill.root.getBoundingClientRect();
+    const top = Math.min(window.innerHeight - 280, rootRect.top + bounds.bottom + 6);
+    const left = Math.min(window.innerWidth - 280, Math.max(16, rootRect.left + bounds.left));
+    inlineMenuEl.style.top = top + 'px';
+    inlineMenuEl.style.left = left + 'px';
+  }
+
+  function renderInlineMenu() {
+    const menu = ensureInlineMenuEl();
+    menu.innerHTML = '';
+
+    if (inlineMenuItems.length === 0) {
+      closeInlineMenu();
+      return;
+    }
+
+    const header = document.createElement('div');
+    header.className = 'editor-inline-header';
+    header.textContent = inlineMenuMode === 'wikilink' ? 'Link to Page' : 'Commands';
+    menu.appendChild(header);
+
+    inlineMenuItems.forEach((item, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `editor-inline-item${idx === inlineMenuIndex ? ' active' : ''}`;
+      if (inlineMenuMode === 'wikilink') {
+        btn.innerHTML = `
+          <span class="inline-item-emoji">${App.escapeHtml(item.icon || '📄')}</span>
+          <span class="inline-item-text">
+            <strong>${App.escapeHtml(item.title || 'Untitled')}</strong>
+          </span>
+        `;
+      } else {
+        btn.innerHTML = `
+          <span class="inline-item-icon"><i data-lucide="${item.icon}"></i></span>
+          <span class="inline-item-text">
+            <strong>${item.label}</strong>
+            <small>${item.desc}</small>
+          </span>
+        `;
+      }
+      btn.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        executeInlineMenuItem(idx);
+      });
+      menu.appendChild(btn);
+    });
+
+    menu.classList.remove('hidden');
+    App.refreshIcons();
+
+    const activeEl = menu.querySelector('.editor-inline-item.active');
+    if (activeEl) activeEl.scrollIntoView({ block: 'nearest' });
+  }
+
+  function executeInlineMenuItem(idx) {
+    const item = inlineMenuItems[idx];
+    if (!item || !quill || !inlineTriggerRange) {
+      closeInlineMenu();
+      return;
+    }
+
+    const { index, length } = inlineTriggerRange;
+    const mode = inlineMenuMode;
+    closeInlineMenu();
+
+    quill.deleteText(index, length, Quill.sources.USER);
+
+    if (mode === 'wikilink') {
+      const linkText = `[[${item.title || 'Untitled'}]] `;
+      quill.insertText(index, linkText, Quill.sources.USER);
+      quill.setSelection(index + linkText.length, 0, Quill.sources.SILENT);
+      return;
+    }
+
+    const cmd = item.id;
+    quill.setSelection(index, 0, Quill.sources.SILENT);
+    if (cmd === 'h1') quill.formatLine(index, 1, 'header', 1, Quill.sources.USER);
+    else if (cmd === 'h2') quill.formatLine(index, 1, 'header', 2, Quill.sources.USER);
+    else if (cmd === 'h3') quill.formatLine(index, 1, 'header', 3, Quill.sources.USER);
+    else if (cmd === 'todo') quill.formatLine(index, 1, 'list', 'check', Quill.sources.USER);
+    else if (cmd === 'bullet') quill.formatLine(index, 1, 'list', 'bullet', Quill.sources.USER);
+    else if (cmd === 'numbered') quill.formatLine(index, 1, 'list', 'ordered', Quill.sources.USER);
+    else if (cmd === 'quote') quill.formatLine(index, 1, 'blockquote', true, Quill.sources.USER);
+    else if (cmd === 'code') quill.formatLine(index, 1, 'code-block', true, Quill.sources.USER);
+    else if (cmd === 'divider') {
+      quill.insertEmbed(index, 'divider', true, Quill.sources.USER);
+      quill.setSelection(index + 1, 0, Quill.sources.SILENT);
+    } else if (cmd === 'diagram') {
+      if (window.DiagramModule) window.DiagramModule.open();
+    } else if (cmd === 'sketch') {
+      openSketchpad();
+    } else if (cmd === 'date') {
+      const today = App.getLocalDateString ? App.getLocalDateString() : new Date().toLocaleDateString();
+      quill.insertText(index, today + ' ', Quill.sources.USER);
+      quill.setSelection(index + today.length + 1, 0, Quill.sources.SILENT);
+    }
+  }
+
+  function updateInlineMenus() {
+    if (!quill || !currentPageId) return;
+    const sel = quill.getSelection();
+    if (!sel || sel.length > 0) {
+      closeInlineMenu();
+      return;
+    }
+
+    const lookback = Math.min(sel.index, 60);
+    const textBefore = quill.getText(sel.index - lookback, lookback);
+
+    // 1. Check [[wiki-link]] trigger
+    const wikiMatch = textBefore.match(/\[\[([^\[\]\n]*)$/);
+    if (wikiMatch) {
+      const query = wikiMatch[1].toLowerCase();
+      inlineMenuMode = 'wikilink';
+      inlineTriggerRange = {
+        index: sel.index - wikiMatch[0].length,
+        length: wikiMatch[0].length,
+      };
+      inlineMenuItems = App.state.pages
+        .filter(p => p.id !== currentPageId && (p.title || 'Untitled').toLowerCase().includes(query))
+        .slice(0, 8);
+      inlineMenuIndex = 0;
+      positionInlineMenu(sel.index);
+      renderInlineMenu();
+      return;
+    }
+
+    // 2. Check /slash command trigger at start of line or after space
+    const slashMatch = textBefore.match(/(?:^|\n|\s)(\/[a-z0-9]*)$/i);
+    if (slashMatch) {
+      const cmdToken = slashMatch[1];
+      const query = cmdToken.slice(1).toLowerCase();
+      inlineMenuMode = 'slash';
+      inlineTriggerRange = {
+        index: sel.index - cmdToken.length,
+        length: cmdToken.length,
+      };
+      inlineMenuItems = SLASH_COMMANDS.filter(c =>
+        c.id.includes(query) || c.label.toLowerCase().includes(query)
+      );
+      inlineMenuIndex = 0;
+      positionInlineMenu(sel.index);
+      renderInlineMenu();
+      return;
+    }
+
+    closeInlineMenu();
+  }
+
+  function initInlineEditorMenus() {
+    if (!quill) return;
+
+    quill.on('text-change', (_delta, _old, source) => {
+      if (source === Quill.sources.USER) {
+        updateInlineMenus();
+      }
+    });
+
+    quill.on('selection-change', (range) => {
+      if (!range) closeInlineMenu();
+    });
+
+    quill.root.addEventListener('keydown', (e) => {
+      if (!inlineMenuMode || inlineMenuItems.length === 0) return;
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        e.stopPropagation();
+        inlineMenuIndex = (inlineMenuIndex + 1) % inlineMenuItems.length;
+        renderInlineMenu();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        e.stopPropagation();
+        inlineMenuIndex = (inlineMenuIndex - 1 + inlineMenuItems.length) % inlineMenuItems.length;
+        renderInlineMenu();
+      } else if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault();
+        e.stopPropagation();
+        executeInlineMenuItem(inlineMenuIndex);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeInlineMenu();
+      }
+    }, true);
+
+    document.addEventListener('click', (e) => {
+      if (inlineMenuEl && !inlineMenuEl.contains(e.target) && !quill.root.contains(e.target)) {
+        closeInlineMenu();
+      }
+    });
   }
 
   function escapeRegExp(string) {
