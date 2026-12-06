@@ -84,7 +84,15 @@ function createMockElement(tagName = 'div', id = '') {
   };
 
   Object.defineProperty(el, 'innerHTML', {
-    get: () => el._innerHTML,
+    get: () => {
+      if (el._innerHTML) return el._innerHTML;
+      if (children.length > 0) {
+        return children
+          .map(c => (c.nodeType === 3 ? String(c.textContent).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') : c.innerHTML || ''))
+          .join('');
+      }
+      return '';
+    },
     set: (val) => {
       el._innerHTML = String(val);
       if (val === '') children.length = 0;
@@ -115,7 +123,7 @@ function createRendererSandbox(overrides = {}) {
     body: createMockElement('body'),
     getElementById,
     createElement: (tag) => createMockElement(tag),
-    createTextNode: (text) => ({ textContent: String(text) }),
+    createTextNode: (text) => ({ nodeType: 3, textContent: String(text) }),
     createRange: () => ({ selectNodeContents: () => {} }),
     querySelector: overrides.querySelector || (() => null),
     querySelectorAll: overrides.querySelectorAll || (() => []),
@@ -189,7 +197,7 @@ function createRendererSandbox(overrides = {}) {
     const code = fs.readFileSync(path.join(root, relPath), 'utf8');
     vm.runInNewContext(code, sandbox, { filename: relPath });
     // Mirror window exports onto sandbox global scope like browsers do
-    for (const key of ['AppUtils', 'SortUtils', 'StorageClient', 'ExportService', 'BackupService', 'App', 'SidebarModule', 'StickyNotesModule', 'WorkspaceModule']) {
+    for (const key of ['AppUtils', 'SortUtils', 'StorageClient', 'ExportService', 'BackupService', 'App', 'SidebarModule', 'StickyNotesModule', 'WorkspaceModule', 'SearchModule', 'OutlineModule']) {
       if (sandbox.window[key] !== undefined) sandbox[key] = sandbox.window[key];
     }
   };

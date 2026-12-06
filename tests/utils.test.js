@@ -7,7 +7,7 @@ test('AppUtils helpers handle HTML escaping, Quill delta text, dates, and IDs', 
   runScript('renderer/utils/dom.js');
 
   const { AppUtils } = sandbox;
-  assert.equal(AppUtils.escapeHtml('<script>'), undefined || String(AppUtils.escapeHtml('<script>')));
+  assert.equal(AppUtils.escapeHtml('<script>&"'), '&lt;script&gt;&amp;"');
   assert.ok(AppUtils.generateId('sn_').startsWith('sn_'));
 
   assert.equal(

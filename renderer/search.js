@@ -66,19 +66,21 @@ const SearchModule = (() => {
     const q = query.trim().toLowerCase();
     const isTagSearch = q.startsWith('#');
     const tagQuery = isTagSearch ? q.slice(1) : null;
+    const wm = window.WorkspaceModule;
+    const unlockedPages = pages.filter(p => !p.folderId || !wm || !wm.isFolderLockedNow(p.folderId));
 
     const results = [];
 
     if (q === '') {
-      pages.slice(0, 14).forEach(p => results.push({ type: 'page', item: p, snippet: '' }));
+      unlockedPages.slice(0, 14).forEach(p => results.push({ type: 'page', item: p, snippet: '' }));
       stickyNotes.slice(0, 6).forEach(n => results.push({ type: 'sticky', item: n, snippet: (n.content || '').trim().slice(0, 80) }));
     } else if (isTagSearch) {
-      pages
+      unlockedPages
         .filter(p => (p.tags || []).some(t => t.toLowerCase().includes(tagQuery)))
         .slice(0, 20)
         .forEach(p => results.push({ type: 'page', item: p, snippet: '' }));
     } else {
-      pages.forEach(p => {
+      unlockedPages.forEach(p => {
         const titleMatch   = (p.title || 'Untitled').toLowerCase().includes(q);
         const tagMatch     = (p.tags || []).some(t => t.toLowerCase().includes(q));
         const plainText    = getPagePlainText(p);
@@ -190,7 +192,7 @@ const SearchModule = (() => {
     if (focusedIndex >= 0) setFocus(Math.min(focusedIndex, filteredItems.length - 1));
   }
 
-  function activateEntry(entry) {
+  async function activateEntry(entry) {
     if (!entry) return;
     close();
     if (entry.type === 'page') {
@@ -200,6 +202,11 @@ const SearchModule = (() => {
         window.StickyNotesModule.openPanel(entry.item.id);
       }
     } else if (entry.type === 'folder') {
+      const wm = window.WorkspaceModule;
+      if (wm && wm.isFolderLockedNow(entry.item.id)) {
+        const ok = await wm.unlockFolderPrompt(entry.item.id);
+        if (!ok) return;
+      }
       if (App.state.collapsedFolders) {
         App.state.collapsedFolders.delete(entry.item.id);
         if (App.persistCollapsedFolders) App.persistCollapsedFolders();
@@ -207,6 +214,7 @@ const SearchModule = (() => {
       }
       const firstPage = (App.state.pages || []).find(p => p.folderId === entry.item.id);
       if (firstPage) App.navigateToPage(firstPage.id);
+      else if (wm) wm.openFolderOverview(entry.item.id);
     }
   }
 

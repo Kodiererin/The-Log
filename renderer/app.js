@@ -204,6 +204,7 @@ function duplicatePage(id) {
     ...page,
     id: generateId(),
     title: page.title ? `${page.title} (Copy)` : 'Copy',
+    tags: [...(page.tags || [])],
     bookmarked: false,
     createdAt: Date.now(),
     updatedAt: Date.now(),
@@ -218,11 +219,16 @@ function restorePage(id) {
   const page = AppState.trash.find(p => p.id === id);
   if (!page) return;
   const { deletedAt, ...restored } = page;
+  if (restored.folderId && !AppState.folders.some(f => f.id === restored.folderId)) {
+    restored.folderId = null;
+    restored.folderName = null;
+  }
   AppState.pages.unshift(restored);
   AppState.trash = AppState.trash.filter(p => p.id !== id);
-  window.api.savePages(AppState.pages);
-  window.api.saveTrash(AppState.trash);
+  StorageClient.savePages(AppState.pages);
+  StorageClient.saveTrash(AppState.trash);
   updateTrashBadge();
+  if (window.WorkspaceModule) window.WorkspaceModule.updateOpenTasksBadge();
   return restored;
 }
 
@@ -306,8 +312,17 @@ function deleteFolder(folderId) {
   AppState.folders = AppState.folders.filter(f => f.id !== folderId);
   AppState.folders.forEach(f => { if (f.parentId === folderId) f.parentId = null; });
   AppState.pages.forEach(p => { if (p.folderId === folderId) { p.folderId = null; p.folderName = null; } });
-  persistFolders();
-  persistPages();
+  StorageClient.saveFolders(AppState.folders);
+  StorageClient.savePages(AppState.pages);
+
+  if (AppState.activePage) {
+    const active = getPage(AppState.activePage);
+    if (active) updateBreadcrumb(active);
+  }
+  if (AppState.activeView === 'folder-overview' && AppState.activeFolderOverview === folderId) {
+    AppState.activeFolderOverview = null;
+    showView('empty');
+  }
   if (window.SidebarModule) window.SidebarModule.render();
 }
 
