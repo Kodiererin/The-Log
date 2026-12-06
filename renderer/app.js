@@ -204,6 +204,7 @@ function duplicatePage(id) {
     ...page,
     id: generateId(),
     title: page.title ? `${page.title} (Copy)` : 'Copy',
+    tags: [...(page.tags || [])],
     bookmarked: false,
     createdAt: Date.now(),
     updatedAt: Date.now(),
@@ -218,11 +219,16 @@ function restorePage(id) {
   const page = AppState.trash.find(p => p.id === id);
   if (!page) return;
   const { deletedAt, ...restored } = page;
+  if (restored.folderId && !AppState.folders.some(f => f.id === restored.folderId)) {
+    restored.folderId = null;
+    restored.folderName = null;
+  }
   AppState.pages.unshift(restored);
   AppState.trash = AppState.trash.filter(p => p.id !== id);
-  window.api.savePages(AppState.pages);
-  window.api.saveTrash(AppState.trash);
+  StorageClient.savePages(AppState.pages);
+  StorageClient.saveTrash(AppState.trash);
   updateTrashBadge();
+  if (window.WorkspaceModule) window.WorkspaceModule.updateOpenTasksBadge();
   return restored;
 }
 
@@ -283,8 +289,15 @@ function renameFolderById(folderId, newName) {
   if (!folder) return;
   folder.name = newName;
   AppState.pages.forEach(p => { if (p.folderId === folderId) p.folderName = newName; });
-  persistFolders();
-  persistPages();
+  StorageClient.saveFolders(AppState.folders);
+  StorageClient.savePages(AppState.pages);
+  if (AppState.activePage) {
+    const active = getPage(AppState.activePage);
+    if (active && active.folderId === folderId) updateBreadcrumb(active);
+  }
+  if (window.WorkspaceModule && AppState.activeView === 'folder-overview' && AppState.activeFolderOverview === folderId) {
+    window.WorkspaceModule.renderFolderOverview(folderId);
+  }
 }
 
 function updateFolderIcon(folderId, icon) {
@@ -299,8 +312,17 @@ function deleteFolder(folderId) {
   AppState.folders = AppState.folders.filter(f => f.id !== folderId);
   AppState.folders.forEach(f => { if (f.parentId === folderId) f.parentId = null; });
   AppState.pages.forEach(p => { if (p.folderId === folderId) { p.folderId = null; p.folderName = null; } });
-  persistFolders();
-  persistPages();
+  StorageClient.saveFolders(AppState.folders);
+  StorageClient.savePages(AppState.pages);
+
+  if (AppState.activePage) {
+    const active = getPage(AppState.activePage);
+    if (active) updateBreadcrumb(active);
+  }
+  if (AppState.activeView === 'folder-overview' && AppState.activeFolderOverview === folderId) {
+    AppState.activeFolderOverview = null;
+    showView('empty');
+  }
   if (window.SidebarModule) window.SidebarModule.render();
 }
 
@@ -361,7 +383,22 @@ function reorderPage(sourcePageId, targetPageId, position = 'before') {
     AppState.pages.splice(insertIdx, 0, moved);
   }
 
-  window.api.savePages(AppState.pages);
+  // Ensure manual drag order is visible if target folder/workspace was auto-sorted
+  if (folder) {
+    if (folder.sortMode && folder.sortMode !== 'manual') {
+      folder.sortMode = 'manual';
+      StorageClient.saveFolders(AppState.folders);
+      showToast(`"${folder.name}" sort switched to Manual`);
+    }
+  } else if (AppState.settings.workspaceSort && AppState.settings.workspaceSort !== 'manual') {
+    AppState.settings.workspaceSort = 'manual';
+    persistSettings();
+    const sortLabelEl = document.getElementById('workspace-sort-label');
+    if (sortLabelEl) sortLabelEl.textContent = 'Manual';
+    showToast('Workspace sort switched to Manual');
+  }
+
+  StorageClient.savePages(AppState.pages);
   if (AppState.activePage === sourcePageId) updateBreadcrumb(moved);
   if (window.SidebarModule) window.SidebarModule.render();
 }
@@ -534,6 +571,10 @@ function showView(view) {
 
   AppState.activeView = view;
 
+  if (view !== 'empty' && window.StickyNotesModule && window.StickyNotesModule.closeIfBoardMode) {
+    window.StickyNotesModule.closeIfBoardMode();
+  }
+
   if (view === 'editor') {
     editorArea.classList.remove('hidden');
   } else if (view === 'trash') {
@@ -588,6 +629,11 @@ async function navigateToPage(id) {
 
   const statusSelect = document.getElementById('page-status-select');
   if (statusSelect) statusSelect.value = page.status || '';
+
+  const tagPanel = document.getElementById('tag-panel');
+  if (tagPanel && !tagPanel.classList.contains('hidden')) {
+    openTagPanel(id);
+  }
 
   updateBreadcrumb(page);
   updateBookmarkBtn(page.bookmarked || false);
@@ -918,8 +964,14 @@ function openEmojiPicker(anchorEl, onSelect) {
   });
 
   const rect = anchorEl.getBoundingClientRect();
-  picker.style.top  = (rect.bottom + 4) + 'px';
-  picker.style.left = rect.left + 'px';
+  const estWidth = 304;
+  const estHeight = 236;
+  const left = Math.min(Math.max(8, rect.left), window.innerWidth - estWidth - 8);
+  const top  = (rect.bottom + 4 + estHeight > window.innerHeight)
+    ? Math.max(46, rect.top - estHeight - 4)
+    : rect.bottom + 4;
+  picker.style.top  = top + 'px';
+  picker.style.left = left + 'px';
   picker.classList.remove('hidden');
 }
 
@@ -1129,7 +1181,7 @@ async function initApp() {
           // Insert HTML as Quill Delta
           const tempQuill = new Quill(document.createElement('div'));
           const delta = tempQuill.clipboard.convert({ html: html });
-          page.content = JSON.stringify(delta);
+          updatePage(page.id, { content: JSON.stringify(delta) });
           if (window.SidebarModule) window.SidebarModule.render();
           navigateToPage(page.id);
           showToast('Imported Markdown file');

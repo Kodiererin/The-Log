@@ -1027,6 +1027,18 @@ const EditorModule = (() => {
 
   function saveCurrent() {
     clearTimeout(saveTimer);
+    if (!currentPageId) return;
+    const titleInput = document.getElementById('page-title');
+    if (titleInput) {
+      const currentTitle = titleInput.value;
+      const existing = App.getPage(currentPageId);
+      if (existing && existing.title !== currentTitle) {
+        App.updatePage(currentPageId, { title: currentTitle });
+        if (window.SidebarModule && window.SidebarModule.updatePageTitle) {
+          window.SidebarModule.updatePageTitle(currentPageId, currentTitle);
+        }
+      }
+    }
     saveCurrentPage();
   }
 

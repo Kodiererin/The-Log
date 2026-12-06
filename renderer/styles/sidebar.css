@@ -393,6 +393,14 @@
 
 .folder-header:hover .folder-name { color: var(--text-primary); }
 
+.folder-header.renaming .folder-name {
+  display: none;
+}
+
+.folder-rename-input {
+  user-select: text;
+}
+
 .folder-header-actions {
   display: flex;
   align-items: center;
