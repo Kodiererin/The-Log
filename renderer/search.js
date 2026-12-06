@@ -1,6 +1,6 @@
 /* ─────────────────────────────────────────────────────────────
-   SEARCH.JS — Ctrl+K Quick Search Modal
-   Full-text search across Page Titles, Tags, and Note Contents
+   SEARCH.JS — Ctrl+K Unified Quick Search Modal
+   Searches Pages (Titles, Tags, Contents), Sticky Notes, & Folders
    ───────────────────────────────────────────────────────────── */
 
 'use strict';
@@ -8,13 +8,13 @@
 const SearchModule = (() => {
   let isOpen = false;
   let focusedIndex = -1;
-  let filteredPages = [];
+  let filteredItems = [];
 
   function open() {
     if (isOpen) return;
     isOpen = true;
     focusedIndex = -1;
-    filteredPages = [];
+    filteredItems = [];
 
     const overlay = document.getElementById('search-overlay');
     overlay.classList.remove('hidden');
@@ -35,21 +35,13 @@ const SearchModule = (() => {
 
   function getPagePlainText(page) {
     if (!page.content) return '';
-    try {
-      const delta = JSON.parse(page.content);
-      if (delta && delta.ops) {
-        return delta.ops
-          .map(op => (typeof op.insert === 'string' ? op.insert : ''))
-          .join('')
-          .replace(/\n+/g, ' ');
-      }
-    } catch (_) {
-      return String(page.content).replace(/\n+/g, ' ');
+    if (window.App && window.App.extractPlainText) {
+      return window.App.extractPlainText(page.content).replace(/\n+/g, ' ');
     }
     return String(page.content).replace(/\n+/g, ' ');
   }
 
-  function extractContentSnippet(fullText, query, maxLen = 90) {
+  function extractContentSnippet(fullText, query) {
     if (!query) return '';
     const lowerText = fullText.toLowerCase();
     const lowerQuery = query.toLowerCase();
@@ -66,100 +58,167 @@ const SearchModule = (() => {
 
   function renderResults(query) {
     const container = document.getElementById('search-results');
-    const pages = App.state.pages;
+    const pages = App.state.pages || [];
+    const stickyNotes = App.state.stickyNotes || [];
+    const folders = App.state.folders || [];
     container.innerHTML = '';
 
     const q = query.trim().toLowerCase();
     const isTagSearch = q.startsWith('#');
     const tagQuery = isTagSearch ? q.slice(1) : null;
 
+    const results = [];
+
     if (q === '') {
-      filteredPages = pages.slice(0, 20).map(p => ({ page: p, snippet: '' }));
+      pages.slice(0, 14).forEach(p => results.push({ type: 'page', item: p, snippet: '' }));
+      stickyNotes.slice(0, 6).forEach(n => results.push({ type: 'sticky', item: n, snippet: (n.content || '').trim().slice(0, 80) }));
     } else if (isTagSearch) {
-      filteredPages = pages
+      pages
         .filter(p => (p.tags || []).some(t => t.toLowerCase().includes(tagQuery)))
         .slice(0, 20)
-        .map(p => ({ page: p, snippet: '' }));
+        .forEach(p => results.push({ type: 'page', item: p, snippet: '' }));
     } else {
-      const matches = [];
       pages.forEach(p => {
-        const titleMatch = (p.title || 'Untitled').toLowerCase().includes(q);
-        const tagMatch   = (p.tags || []).some(t => t.toLowerCase().includes(q));
-        const plainText  = getPagePlainText(p);
+        const titleMatch   = (p.title || 'Untitled').toLowerCase().includes(q);
+        const tagMatch     = (p.tags || []).some(t => t.toLowerCase().includes(q));
+        const plainText    = getPagePlainText(p);
         const contentMatch = plainText.toLowerCase().includes(q);
 
         if (titleMatch || tagMatch || contentMatch) {
           const snippet = contentMatch ? extractContentSnippet(plainText, q) : '';
-          matches.push({ page: p, snippet });
+          results.push({ type: 'page', item: p, snippet });
         }
       });
-      filteredPages = matches.slice(0, 20);
+
+      stickyNotes.forEach(n => {
+        const titleMatch   = (n.title || '').toLowerCase().includes(q);
+        const contentMatch = (n.content || '').toLowerCase().includes(q);
+        if (titleMatch || contentMatch) {
+          const snippet = contentMatch ? extractContentSnippet(n.content || '', q) : '';
+          results.push({ type: 'sticky', item: n, snippet });
+        }
+      });
+
+      folders.forEach(f => {
+        if ((f.name || '').toLowerCase().includes(q)) {
+          results.push({ type: 'folder', item: f, snippet: '' });
+        }
+      });
     }
 
-    if (filteredPages.length === 0) {
+    filteredItems = results.slice(0, 24);
+
+    if (filteredItems.length === 0) {
       container.innerHTML = `
         <div class="search-empty">
           ${isTagSearch
             ? `No pages with tag <strong>#${escapeHtml(tagQuery)}</strong>`
             : `No results found for "<strong>${escapeHtml(query)}</strong>"`}
-          <div class="search-hint">Search across titles, full note text, or use <code>#tag</code></div>
+          <div class="search-hint">Search pages, sticky notes, folders, or use <code>#tag</code></div>
         </div>`;
       return;
     }
 
-    filteredPages.forEach(({ page, snippet }, idx) => {
-      const item = document.createElement('div');
-      item.className = 'search-result-item';
-      item.dataset.idx = idx;
+    filteredItems.forEach((entry, idx) => {
+      const el = document.createElement('div');
+      el.className = 'search-result-item';
+      el.dataset.idx = idx;
 
-      const title = page.title || 'Untitled';
-      const highlightedTitle = q && !isTagSearch ? highlightMatch(title, q) : escapeHtml(title);
-      const highlightedSnippet = snippet && q ? highlightMatch(snippet, q) : '';
+      if (entry.type === 'page') {
+        const page = entry.item;
+        const title = page.title || 'Untitled';
+        const highlightedTitle = q && !isTagSearch ? highlightMatch(title, q) : escapeHtml(title);
+        const highlightedSnippet = entry.snippet && q ? highlightMatch(entry.snippet, q) : '';
 
-      let tagHtml = '';
-      if (page.tags && page.tags.length > 0) {
-        tagHtml = `<span class="search-result-tags">`;
-        page.tags.slice(0, 3).forEach(tag => {
-          const isMatch = isTagSearch && tag.toLowerCase().includes(tagQuery);
-          tagHtml += `<span class="search-result-tag${isMatch ? ' tag-match' : ''}">#${escapeHtml(tag)}</span>`;
-        });
-        tagHtml += `</span>`;
-      }
+        let tagHtml = '';
+        if (page.tags && page.tags.length > 0) {
+          tagHtml = `<span class="search-result-tags">`;
+          page.tags.slice(0, 3).forEach(tag => {
+            const isMatch = isTagSearch && tag.toLowerCase().includes(tagQuery);
+            tagHtml += `<span class="search-result-tag${isMatch ? ' tag-match' : ''}">#${escapeHtml(tag)}</span>`;
+          });
+          tagHtml += `</span>`;
+        }
 
-      let snippetHtml = '';
-      if (highlightedSnippet) {
-        snippetHtml = `<div class="search-result-snippet">${highlightedSnippet}</div>`;
-      }
-
-      item.innerHTML = `
-        <span class="search-result-icon">${page.icon || '📄'}</span>
-        <div class="search-result-info">
-          <div class="search-result-header-row">
-            <span class="search-result-title">${highlightedTitle}</span>
-            ${tagHtml}
+        el.innerHTML = `
+          <span class="search-result-icon">${escapeHtml(page.icon || '📄')}</span>
+          <div class="search-result-info">
+            <div class="search-result-header-row">
+              <span class="search-result-title">${highlightedTitle}</span>
+              ${tagHtml}
+            </div>
+            ${highlightedSnippet ? `<div class="search-result-snippet">${highlightedSnippet}</div>` : ''}
           </div>
-          ${snippetHtml}
-        </div>
-      `;
+        `;
+      } else if (entry.type === 'sticky') {
+        const note = entry.item;
+        const title = (note.title || '').trim() || 'Sticky Note';
+        const highlightedTitle = q ? highlightMatch(title, q) : escapeHtml(title);
+        const highlightedSnippet = entry.snippet && q ? highlightMatch(entry.snippet, q) : escapeHtml(entry.snippet || '');
 
-      item.addEventListener('click', () => selectPage(page.id));
-      item.addEventListener('mouseenter', () => setFocus(idx));
-      container.appendChild(item);
+        el.innerHTML = `
+          <span class="search-result-icon">🗒️</span>
+          <div class="search-result-info">
+            <div class="search-result-header-row">
+              <span class="search-result-title">${highlightedTitle}</span>
+              <span class="search-result-tag tag-match">Sticky Note</span>
+            </div>
+            ${highlightedSnippet ? `<div class="search-result-snippet">${highlightedSnippet}</div>` : ''}
+          </div>
+        `;
+      } else {
+        const folder = entry.item;
+        const highlightedTitle = q ? highlightMatch(folder.name || 'Folder', q) : escapeHtml(folder.name || 'Folder');
+        const count = pages.filter(p => p.folderId === folder.id).length;
+
+        el.innerHTML = `
+          <span class="search-result-icon">${escapeHtml(folder.icon || '📁')}</span>
+          <div class="search-result-info">
+            <div class="search-result-header-row">
+              <span class="search-result-title">${highlightedTitle}</span>
+              <span class="search-result-tag">Folder · ${count} page${count === 1 ? '' : 's'}</span>
+            </div>
+          </div>
+        `;
+      }
+
+      el.addEventListener('click', () => activateEntry(entry));
+      el.addEventListener('mouseenter', () => setFocus(idx));
+      container.appendChild(el);
     });
 
-    if (focusedIndex >= 0) setFocus(Math.min(focusedIndex, filteredPages.length - 1));
+    if (focusedIndex >= 0) setFocus(Math.min(focusedIndex, filteredItems.length - 1));
   }
 
-  function selectPage(id) {
+  function activateEntry(entry) {
+    if (!entry) return;
     close();
-    App.navigateToPage(id);
+    if (entry.type === 'page') {
+      App.navigateToPage(entry.item.id);
+    } else if (entry.type === 'sticky') {
+      if (window.StickyNotesModule) {
+        window.StickyNotesModule.openPanel(entry.item.id);
+      }
+    } else if (entry.type === 'folder') {
+      if (App.state.collapsedFolders) {
+        App.state.collapsedFolders.delete(entry.item.id);
+        if (App.persistCollapsedFolders) App.persistCollapsedFolders();
+        if (window.SidebarModule) window.SidebarModule.render();
+      }
+      const firstPage = (App.state.pages || []).find(p => p.folderId === entry.item.id);
+      if (firstPage) App.navigateToPage(firstPage.id);
+    }
   }
 
   function setFocus(idx) {
     focusedIndex = idx;
-    document.querySelectorAll('.search-result-item').forEach((el, i) => {
+    const items = document.querySelectorAll('.search-result-item');
+    items.forEach((el, i) => {
       el.classList.toggle('focused', i === idx);
     });
+    if (idx >= 0 && items[idx]) {
+      items[idx].scrollIntoView({ block: 'nearest' });
+    }
   }
 
   function highlightMatch(text, query) {
@@ -192,16 +251,20 @@ const SearchModule = (() => {
       if (e.key === 'Escape') { close(); return; }
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        setFocus(Math.min(focusedIndex + 1, filteredPages.length - 1));
+        if (filteredItems.length > 0) {
+          setFocus(focusedIndex < 0 ? 0 : Math.min(focusedIndex + 1, filteredItems.length - 1));
+        }
       }
       if (e.key === 'ArrowUp') {
         e.preventDefault();
-        setFocus(Math.max(focusedIndex - 1, 0));
+        if (filteredItems.length > 0) {
+          setFocus(Math.max(focusedIndex - 1, 0));
+        }
       }
       if (e.key === 'Enter') {
-        if (focusedIndex >= 0 && filteredPages[focusedIndex]) {
-          selectPage(filteredPages[focusedIndex].page.id);
-        }
+        e.preventDefault();
+        const target = focusedIndex >= 0 ? filteredItems[focusedIndex] : filteredItems[0];
+        if (target) activateEntry(target);
       }
     });
   }

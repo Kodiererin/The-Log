@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="The Logs — a beautiful note-taking and diagramming app." />
+  <meta name="description" content="The Logs — enterprise offline-first notes, diagrams, and sticky notes." />
   <title>The Logs</title>
 
   <!-- Local Inter font — no network needed -->
@@ -32,29 +32,75 @@
   <link rel="stylesheet" href="styles/sidebar.css" />
   <link rel="stylesheet" href="styles/editor.css" />
   <link rel="stylesheet" href="styles/diagram.css" />
+  <link rel="stylesheet" href="styles/sticky-notes.css" />
+  <link rel="stylesheet" href="styles/workspace.css" />
 </head>
 <body class="theme-dark">
 
-  <!-- ─── Custom Titlebar ────────────────────────────────── -->
-  <div id="titlebar">
-    <div id="titlebar-drag-region">
+  <!-- ─── Custom Enterprise Titlebar ─────────────────────── -->
+  <header id="titlebar">
+    <div id="titlebar-left">
       <div id="titlebar-logo">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
-          <polyline points="14 2 14 8 20 8"/>
-          <line x1="16" y1="13" x2="8" y2="13"/>
-          <line x1="16" y1="17" x2="8" y2="17"/>
-          <polyline points="10 9 9 9 8 9"/>
-        </svg>
-        <span>The Logs</span>
+        <div class="titlebar-brand-mark">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <line x1="16" y1="13" x2="8" y2="13"/>
+            <line x1="16" y1="17" x2="8" y2="17"/>
+          </svg>
+        </div>
+        <span class="titlebar-brand-name">The Logs</span>
+        <span class="titlebar-workspace-pill">Workspace</span>
       </div>
     </div>
-    <div id="titlebar-controls">
-      <button id="btn-minimize" class="titlebar-btn" title="Minimize"><i data-lucide="minus"></i></button>
-      <button id="btn-maximize" class="titlebar-btn" title="Maximize"><i data-lucide="maximize-2"></i></button>
-      <button id="btn-close" class="titlebar-btn close-btn" title="Close"><i data-lucide="x"></i></button>
+
+    <div class="titlebar-drag-spacer"></div>
+
+    <!-- Centered Command Search -->
+    <div id="titlebar-center">
+      <button id="btn-topbar-search" class="titlebar-command-bar" type="button" title="Quick Search (Ctrl+K)">
+        <i data-lucide="search"></i>
+        <span class="command-bar-placeholder">Search pages, content, or #tags…</span>
+        <kbd>Ctrl K</kbd>
+      </button>
     </div>
-  </div>
+
+    <div class="titlebar-drag-spacer"></div>
+
+    <!-- Right Quick Actions + Window Controls -->
+    <div id="titlebar-right">
+      <div id="titlebar-sticky-controls">
+        <button id="btn-sticky-notes" class="titlebar-nav-btn" type="button" title="Sticky Notes Board (Ctrl+Shift+S)">
+          <i data-lucide="sticky-note"></i>
+          <span>Sticky Notes</span>
+          <span id="sticky-notes-badge" class="titlebar-badge hidden">0</span>
+        </button>
+        <button id="btn-quick-sticky" class="titlebar-nav-icon-btn" type="button" title="New Sticky Note">
+          <i data-lucide="plus"></i>
+        </button>
+      </div>
+
+      <button id="btn-topbar-theme" class="titlebar-nav-icon-btn" type="button" title="Toggle Dark / Light Theme (Ctrl+Shift+T)">
+        <i data-lucide="moon"></i>
+      </button>
+
+      <button id="btn-lock-vault" class="titlebar-nav-icon-btn hidden" type="button" title="Lock Vault Now (Ctrl+L)">
+        <i data-lucide="lock"></i>
+      </button>
+
+      <button id="btn-shortcuts" class="titlebar-nav-icon-btn" type="button" title="Keyboard Shortcuts (Ctrl+/)">
+        <i data-lucide="keyboard"></i>
+      </button>
+
+      <div class="titlebar-nav-divider"></div>
+
+      <div id="titlebar-controls">
+        <button id="btn-minimize" class="titlebar-btn" type="button" title="Minimize"><i data-lucide="minus"></i></button>
+        <button id="btn-maximize" class="titlebar-btn" type="button" title="Maximize"><i data-lucide="maximize-2"></i></button>
+        <button id="btn-close" class="titlebar-btn close-btn" type="button" title="Close"><i data-lucide="x"></i></button>
+      </div>
+    </div>
+  </header>
 
   <!-- ─── App Layout ─────────────────────────────────────── -->
   <div id="app-layout">
@@ -64,44 +110,103 @@
       <div id="sidebar-header">
         <div id="workspace-name">
           <span class="workspace-icon">📋</span>
-          <span class="workspace-label">The Logs</span>
+          <div class="workspace-meta">
+            <span class="workspace-label">The Logs</span>
+            <span class="workspace-sub">Offline Vault</span>
+          </div>
         </div>
-        <div id="sidebar-actions">
-          <button id="btn-search" class="icon-btn" title="Search (Ctrl+K)"><i data-lucide="search"></i></button>
-          <button id="btn-daily-note" class="icon-btn" title="Today's Note"><i data-lucide="calendar"></i></button>
-          <button id="btn-templates" class="icon-btn" title="Templates"><i data-lucide="layout-template"></i></button>
-          <button id="btn-import-md" class="icon-btn" title="Import Markdown"><i data-lucide="file-down"></i></button>
-          <button id="btn-new-folder" class="icon-btn" title="New Folder"><i data-lucide="folder-plus"></i></button>
-          <button id="btn-new-page" class="icon-btn" title="New Page (Ctrl+N)"><i data-lucide="plus"></i></button>
+        <div id="sidebar-primary-actions">
+          <button id="btn-new-folder" class="icon-btn" type="button" title="New Folder"><i data-lucide="folder-plus"></i></button>
+          <button id="btn-new-page" class="sidebar-new-page-btn" type="button" title="New Page (Ctrl+N)">
+            <i data-lucide="plus"></i>
+            <span>New</span>
+          </button>
         </div>
       </div>
 
+      <div id="sidebar-quick-bar">
+        <button id="btn-search" class="sidebar-quick-btn" type="button" title="Search (Ctrl+K)">
+          <i data-lucide="search"></i>
+          <span>Search</span>
+        </button>
+        <button id="btn-daily-note" class="sidebar-quick-btn" type="button" title="Today's Daily Note">
+          <i data-lucide="calendar"></i>
+          <span>Today</span>
+        </button>
+        <button id="btn-templates" class="sidebar-quick-btn" type="button" title="Page Templates">
+          <i data-lucide="layout-template"></i>
+          <span>Templates</span>
+        </button>
+        <button id="btn-import-md" class="sidebar-quick-btn" type="button" title="Import Markdown">
+          <i data-lucide="file-down"></i>
+          <span>Import</span>
+        </button>
+      </div>
+
       <nav id="sidebar-nav">
+        <div class="sidebar-views-group">
+          <button id="btn-smart-tasks" class="sidebar-view-pill" type="button" title="All checklist tasks across notebooks">
+            <i data-lucide="check-circle-2"></i>
+            <span>Action Items</span>
+            <span id="tasks-open-badge" class="sidebar-count-pill hidden">0</span>
+          </button>
+          <button id="btn-smart-views" class="sidebar-view-pill" type="button" title="Recent, Unfiled, Diagrams & Tags">
+            <i data-lucide="layers"></i>
+            <span>Smart Views</span>
+          </button>
+        </div>
+
+        <div class="nav-section-label nav-section-row" id="recent-section-label" style="display:none;">
+          <span><i data-lucide="clock" style="width:10px;height:10px;margin-right:4px;"></i>Recent</span>
+        </div>
+        <ul id="recent-list"></ul>
+
         <div class="nav-section-label" id="bookmarks-section-label" style="display:none;">
           <i data-lucide="pin" style="width:10px;height:10px;margin-right:4px;"></i>
-          Pinned Notes
+          Pinned Pages
         </div>
         <ul id="bookmarks-list"></ul>
-        <div class="nav-section-label">Pages & Folders</div>
+
+        <div class="nav-section-label nav-section-row">
+          <span>Workspace</span>
+          <button id="btn-workspace-sort" class="sidebar-sort-btn" type="button" title="Change workspace sort order">
+            <i data-lucide="arrow-up-down"></i>
+            <span id="workspace-sort-label">Manual</span>
+          </button>
+        </div>
         <ul id="pages-list"></ul>
+
+        <div class="nav-section-label nav-section-row hidden" id="archived-section-label">
+          <span><i data-lucide="archive" style="width:10px;height:10px;margin-right:4px;"></i>Archived</span>
+        </div>
+        <ul id="archived-list" class="hidden"></ul>
       </nav>
 
       <div id="sidebar-footer">
-        <button id="btn-export-backup" class="sidebar-footer-btn" title="Export offline backup JSON">
-          <i data-lucide="download"></i><span>Export Backup</span>
-        </button>
-        <button id="btn-import-backup" class="sidebar-footer-btn" title="Import offline backup JSON">
-          <i data-lucide="upload"></i><span>Import Backup</span>
-        </button>
-        <button id="btn-graph-view" class="sidebar-footer-btn" title="Graph View">
-          <i data-lucide="git-merge"></i><span>Graph View</span>
-        </button>
-        <button id="btn-trash" class="sidebar-footer-btn">
-          <i data-lucide="trash-2"></i><span>Trash</span>
-        </button>
-        <button id="btn-theme" class="sidebar-footer-btn">
-          <i data-lucide="moon"></i><span>Dark Mode</span>
-        </button>
+        <div class="sidebar-footer-nav">
+          <button id="btn-graph-view" class="sidebar-footer-btn" type="button" title="Knowledge Graph View">
+            <i data-lucide="git-merge"></i><span>Knowledge Graph</span>
+          </button>
+          <button id="btn-vault-settings" class="sidebar-footer-btn" type="button" title="Vault Lock & Auto-Backup Settings">
+            <i data-lucide="shield"></i><span>Vault & Backup</span>
+          </button>
+          <button id="btn-trash" class="sidebar-footer-btn" type="button" title="View Trash">
+            <i data-lucide="trash-2"></i>
+            <span>Trash</span>
+            <span id="trash-count-badge" class="sidebar-count-pill hidden">0</span>
+          </button>
+        </div>
+        <div class="sidebar-footer-utils">
+          <button id="btn-export-backup" class="sidebar-util-btn" type="button" title="Export offline backup JSON">
+            <i data-lucide="download"></i><span>Export</span>
+          </button>
+          <button id="btn-import-backup" class="sidebar-util-btn" type="button" title="Import offline backup JSON">
+            <i data-lucide="upload"></i><span>Import</span>
+          </button>
+          <button id="btn-theme" class="sidebar-util-btn" type="button" title="Switch Theme">
+            <i data-lucide="moon"></i><span>Dark Mode</span>
+          </button>
+        </div>
       </div>
     </aside>
 
@@ -110,178 +215,362 @@
     <!-- Main Content Area -->
     <main id="main-content">
 
-      <!-- Empty state -->
-      <div id="empty-state">
-        <div class="empty-state-inner">
-          <div class="empty-icon">
-            <svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2">
-              <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
-              <polyline points="14 2 14 8 20 8"/>
-              <line x1="8" y1="13" x2="16" y2="13"/>
-              <line x1="8" y1="17" x2="13" y2="17"/>
-            </svg>
-          </div>
-          <h2>Welcome to The Logs</h2>
-          <p>Select a page from the sidebar or create a new one to get started.</p>
-          <button id="btn-create-first" class="primary-btn">
-            <i data-lucide="plus"></i> Create a Page
+      <!-- Top Pinned Sticky Notes Bar (auto-visible when sticky notes are pinned) -->
+      <div id="pinned-sticky-bar" class="hidden">
+        <div class="pinned-bar-label">
+          <i data-lucide="pin"></i>
+          <span>Pinned Sticky Notes</span>
+        </div>
+        <div id="pinned-sticky-strip" class="pinned-sticky-strip"></div>
+        <div class="pinned-bar-actions">
+          <button id="btn-pinned-bar-new" class="pinned-bar-btn" type="button" title="New Sticky Note">
+            <i data-lucide="plus"></i>
+            <span>Add</span>
+          </button>
+          <button id="btn-pinned-bar-board" class="pinned-bar-btn" type="button" title="Open Sticky Notes Board">
+            <i data-lucide="layout-grid"></i>
+            <span>Board</span>
           </button>
         </div>
       </div>
 
-      <!-- Graph View -->
-      <div id="graph-view" class="hidden">
-        <div id="graph-header">
-          <h2><i data-lucide="git-merge"></i> Knowledge Graph</h2>
-          <button id="btn-close-graph" class="icon-btn"><i data-lucide="x"></i></button>
-        </div>
-        <div id="graph-container"></div>
-      </div>
+      <!-- Workspace Stage: Primary Views + Dockable Sticky Notes Drawer -->
+      <div id="workspace-stage">
+        <div id="workspace-views">
 
-      <!-- Editor area -->
-      <div id="editor-area" class="hidden">
-        <div id="editor-header">
-          <div id="page-icon-btn" title="Click to change icon">
-            <span id="page-icon-display">📄</span>
-          </div>
-          <input id="page-title" type="text" placeholder="Untitled" spellcheck="false" />
-          <div id="editor-meta">
-            <button id="btn-focus-mode" class="icon-btn" title="Toggle Focus Mode">
-              <i data-lucide="maximize"></i>
-            </button>
-            <button id="btn-bookmark-page" class="icon-btn bookmark-toggle" title="Pin this note">
-              <i data-lucide="pin"></i>
-            </button>
-            <button id="btn-tags" class="icon-btn" title="Manage tags">
-              <i data-lucide="tag"></i>
-            </button>
-            <button id="btn-toggle-outline" class="icon-btn" title="Toggle Outline Panel">
-              <i data-lucide="list"></i>
-            </button>
-            <span id="autosave-indicator" class="save-idle">
-              <svg class="save-icon-spinner hidden" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
-              <svg class="save-icon-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
-              <span class="save-label">Saved</span>
-            </span>
-          </div>
-        </div>
+          <!-- Empty / Welcome State -->
+          <div id="empty-state">
+            <div class="empty-state-inner">
+              <div class="empty-badge">
+                <i data-lucide="sparkles"></i>
+                <span>Offline Enterprise Workspace</span>
+              </div>
+              <div class="empty-icon">
+                <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">
+                  <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
+                  <polyline points="14 2 14 8 20 8"/>
+                  <line x1="8" y1="13" x2="16" y2="13"/>
+                  <line x1="8" y1="17" x2="13" y2="17"/>
+                </svg>
+              </div>
+              <h2>Welcome to The Logs</h2>
+              <p>Organize documentation, diagrams, and quick sticky notes in one distraction-free workspace.</p>
 
-        <!-- Tag panel -->
-        <div id="tag-panel" class="hidden">
-          <div class="tag-panel-inner">
-            <div class="tag-panel-row">
-              <span class="tag-panel-label">Tags</span>
-              <div id="tag-list-current" class="tag-list-current"></div>
-              <input id="tag-input" class="tag-input" placeholder="Add tag… (Enter)" spellcheck="false" />
+              <div class="welcome-actions-grid">
+                <button id="btn-create-first" class="welcome-card-btn primary" type="button">
+                  <i data-lucide="file-plus"></i>
+                  <div class="welcome-card-text">
+                    <strong>New Page</strong>
+                    <span>Start writing with rich text & diagrams</span>
+                  </div>
+                  <kbd>Ctrl+N</kbd>
+                </button>
+                <button id="btn-welcome-daily" class="welcome-card-btn" type="button">
+                  <i data-lucide="calendar"></i>
+                  <div class="welcome-card-text">
+                    <strong>Today's Note</strong>
+                    <span>Open or create today's daily log</span>
+                  </div>
+                </button>
+                <button id="btn-welcome-templates" class="welcome-card-btn" type="button">
+                  <i data-lucide="layout-template"></i>
+                  <div class="welcome-card-text">
+                    <strong>Templates</strong>
+                    <span>Meeting notes, journal, or bug report</span>
+                  </div>
+                </button>
+                <button id="btn-welcome-sticky" class="welcome-card-btn" type="button">
+                  <i data-lucide="sticky-note"></i>
+                  <div class="welcome-card-text">
+                    <strong>Sticky Notes</strong>
+                    <span>Capture & pin quick OneNote-style notes</span>
+                  </div>
+                  <kbd>Ctrl+Shift+S</kbd>
+                </button>
+              </div>
             </div>
-            <div class="tag-panel-row">
-              <span class="tag-panel-label">Existing</span>
-              <div id="tag-list-suggest" class="tag-list-suggest"></div>
+          </div>
+
+          <!-- Graph View -->
+          <div id="graph-view" class="hidden">
+            <div id="graph-header">
+              <h2><i data-lucide="git-merge"></i> Knowledge Graph</h2>
+              <button id="btn-close-graph" class="icon-btn" type="button" title="Back to Editor"><i data-lucide="x"></i></button>
+            </div>
+            <div id="graph-container"></div>
+          </div>
+
+          <!-- Folder / Notebook Overview View -->
+          <div id="folder-overview" class="hidden"></div>
+
+          <!-- Smart Views & Tag Explorer -->
+          <div id="smart-view" class="hidden"></div>
+
+          <!-- Unified Action Items / Tasks View -->
+          <div id="tasks-view" class="hidden"></div>
+
+          <!-- Editor area -->
+          <div id="editor-area" class="hidden">
+            <!-- Open Page Tabs Bar -->
+            <div id="editor-tabs-bar" class="hidden">
+              <div id="editor-tabs-list"></div>
+            </div>
+
+            <div id="editor-topbar">
+              <div id="editor-breadcrumb">
+                <span id="breadcrumb-folder" class="breadcrumb-segment hidden"></span>
+                <span id="breadcrumb-sep" class="breadcrumb-sep hidden">/</span>
+                <span id="breadcrumb-title" class="breadcrumb-current">Untitled</span>
+              </div>
+              <div id="editor-meta">
+                <select id="page-status-select" class="page-status-select" title="Page workflow status">
+                  <option value="">No Status</option>
+                  <option value="draft">Draft</option>
+                  <option value="in-progress">In Progress</option>
+                  <option value="review">Review</option>
+                  <option value="done">Done</option>
+                </select>
+                <span id="autosave-indicator" class="save-idle">
+                  <svg class="save-icon-spinner hidden" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
+                  <svg class="save-icon-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  <span class="save-label">Saved</span>
+                </span>
+                <div class="editor-meta-divider"></div>
+                <button id="btn-split-view" class="icon-btn" type="button" title="Toggle Split View (Side-by-Side Note)">
+                  <i data-lucide="columns"></i>
+                </button>
+                <button id="btn-page-history" class="icon-btn" type="button" title="Version History & Snapshots">
+                  <i data-lucide="history"></i>
+                </button>
+                <button id="btn-focus-mode" class="icon-btn" type="button" title="Toggle Focus Mode (Ctrl+Shift+F)">
+                  <i data-lucide="maximize"></i>
+                </button>
+                <button id="btn-bookmark-page" class="icon-btn bookmark-toggle" type="button" title="Pin this note">
+                  <i data-lucide="pin"></i>
+                </button>
+                <button id="btn-tags" class="icon-btn" type="button" title="Manage tags">
+                  <i data-lucide="tag"></i>
+                </button>
+                <button id="btn-toggle-outline" class="icon-btn" type="button" title="Toggle Outline Panel (Ctrl+Shift+O)">
+                  <i data-lucide="list"></i>
+                </button>
+              </div>
+            </div>
+
+            <div id="editor-header">
+              <div id="page-icon-btn" title="Click to change icon">
+                <span id="page-icon-display">📄</span>
+              </div>
+              <input id="page-title" type="text" placeholder="Untitled" spellcheck="false" />
+            </div>
+
+            <!-- Tag panel -->
+            <div id="tag-panel" class="hidden">
+              <div class="tag-panel-inner">
+                <div class="tag-panel-row">
+                  <span class="tag-panel-label">Tags</span>
+                  <div id="tag-list-current" class="tag-list-current"></div>
+                  <input id="tag-input" class="tag-input" placeholder="Add tag… (Enter)" spellcheck="false" />
+                </div>
+                <div class="tag-panel-row">
+                  <span class="tag-panel-label">Existing</span>
+                  <div id="tag-list-suggest" class="tag-list-suggest"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Enhanced Quill toolbar -->
+            <div id="toolbar">
+              <span class="ql-formats">
+                <select class="ql-header">
+                  <option value="1">Heading 1</option>
+                  <option value="2">Heading 2</option>
+                  <option value="3">Heading 3</option>
+                  <option value="4">Heading 4</option>
+                  <option selected>Normal</option>
+                </select>
+                <select class="ql-size">
+                  <option value="small">Small</option>
+                  <option selected>Normal</option>
+                  <option value="large">Large</option>
+                  <option value="huge">Huge</option>
+                </select>
+              </span>
+              <span class="ql-formats">
+                <button class="ql-bold" title="Bold"></button>
+                <button class="ql-italic" title="Italic"></button>
+                <button class="ql-underline" title="Underline"></button>
+                <button class="ql-strike" title="Strikethrough"></button>
+              </span>
+              <span class="ql-formats">
+                <select class="ql-color" title="Text Color"></select>
+                <select class="ql-background" title="Background Highlight"></select>
+              </span>
+              <span class="ql-formats">
+                <select class="ql-align" title="Text Alignment"></select>
+              </span>
+              <span class="ql-formats">
+                <button class="ql-list" value="ordered" title="Numbered list"></button>
+                <button class="ql-list" value="bullet" title="Bullet list"></button>
+                <button class="ql-list" value="check" title="Checklist"></button>
+                <button class="ql-blockquote" title="Blockquote"></button>
+                <button class="ql-code-block" title="Code block"></button>
+              </span>
+              <span class="ql-formats">
+                <button class="ql-link" title="Link"></button>
+                <button class="ql-image" title="Insert Image"></button>
+                <button class="ql-clean" title="Clear formatting"></button>
+              </span>
+              <span class="ql-formats toolbar-diagram-group">
+                <button id="btn-insert-diagram" class="toolbar-diagram-btn" type="button" title="Insert Diagram">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="6" height="6" rx="1"/>
+                    <rect x="15" y="3" width="6" height="6" rx="1"/>
+                    <rect x="9" y="15" width="6" height="6" rx="1"/>
+                    <line x1="6" y1="9" x2="6" y2="12"/>
+                    <line x1="18" y1="9" x2="18" y2="12"/>
+                    <line x1="6" y1="12" x2="12" y2="15"/>
+                    <line x1="18" y1="12" x2="12" y2="15"/>
+                  </svg>
+                  <span>Diagram</span>
+                </button>
+                <button id="btn-insert-sketch" class="toolbar-diagram-btn" type="button" title="Insert Sketch">
+                  <i data-lucide="pen-tool" style="width: 14px; height: 14px;"></i>
+                  <span>Sketch</span>
+                </button>
+              </span>
+            </div>
+
+            <!-- Editor body: quill + split pane + outline + history panel -->
+            <div id="editor-body">
+              <div id="quill-editor"></div>
+              <div id="split-editor-pane" class="hidden">
+                <div id="split-editor-header">
+                  <select id="split-page-select" title="Choose page to view side-by-side"></select>
+                  <button id="btn-close-split" class="icon-btn" type="button" title="Close Split View"><i data-lucide="x"></i></button>
+                </div>
+                <div id="split-quill-editor"></div>
+              </div>
+              <div id="history-panel" class="hidden">
+                <div id="history-header">
+                  <span>Version History</span>
+                  <div class="history-header-actions">
+                    <button id="btn-save-snapshot" class="history-save-btn" type="button" title="Save snapshot now">Snapshot</button>
+                    <button id="btn-close-history" class="icon-btn" type="button" title="Close history"><i data-lucide="x"></i></button>
+                  </div>
+                </div>
+                <ul id="history-list"></ul>
+              </div>
+              <div id="outline-panel" class="hidden">
+                <div id="outline-header">
+                  <span>Outline</span>
+                  <button id="btn-close-outline" class="icon-btn" type="button" title="Close outline">
+                    <i data-lucide="x"></i>
+                  </button>
+                </div>
+                <ul id="outline-list"></ul>
+              </div>
+            </div>
+
+            <div id="backlinks-section" class="hidden">
+              <h4><i data-lucide="link"></i> Backlinks</h4>
+              <ul id="backlinks-list"></ul>
+            </div>
+
+            <div id="editor-footer">
+              <div class="editor-footer-stats">
+                <span id="word-count">0 words</span>
+                <span class="footer-divider">·</span>
+                <span id="char-count">0 characters</span>
+                <span class="footer-divider">·</span>
+                <span id="reading-time">&lt; 1 min read</span>
+              </div>
             </div>
           </div>
+
+          <!-- Trash View -->
+          <div id="trash-view" class="hidden">
+            <div class="trash-container">
+              <div id="trash-header">
+                <div>
+                  <h2><i data-lucide="trash-2"></i> Trash</h2>
+                  <p class="trash-subtitle">Deleted pages stay here until you restore or permanently delete them.</p>
+                </div>
+                <button id="btn-empty-trash" class="danger-btn" type="button">Empty Trash</button>
+              </div>
+              <ul id="trash-list"></ul>
+              <div id="trash-empty-state" class="hidden">
+                <i data-lucide="check-circle"></i>
+                <p>Trash is empty</p>
+              </div>
+            </div>
+          </div>
+
         </div>
 
-        <!-- Enhanced Quill toolbar -->
-        <div id="toolbar">
-          <span class="ql-formats">
-            <select class="ql-header">
-              <option value="1">Heading 1</option>
-              <option value="2">Heading 2</option>
-              <option value="3">Heading 3</option>
-              <option value="4">Heading 4</option>
-              <option selected>Normal</option>
-            </select>
-            <select class="ql-size">
-              <option value="small">Small</option>
-              <option selected>Normal</option>
-              <option value="large">Large</option>
-              <option value="huge">Huge</option>
-            </select>
-          </span>
-          <span class="ql-formats">
-            <button class="ql-bold" title="Bold"></button>
-            <button class="ql-italic" title="Italic"></button>
-            <button class="ql-underline" title="Underline"></button>
-            <button class="ql-strike" title="Strikethrough"></button>
-          </span>
-          <span class="ql-formats">
-            <select class="ql-color" title="Text Color"></select>
-            <select class="ql-background" title="Background Highlight"></select>
-          </span>
-          <span class="ql-formats">
-            <select class="ql-align" title="Text Alignment"></select>
-          </span>
-          <span class="ql-formats">
-            <button class="ql-list" value="ordered" title="Numbered list"></button>
-            <button class="ql-list" value="bullet" title="Bullet list"></button>
-            <button class="ql-list" value="check" title="Checklist"></button>
-            <button class="ql-blockquote" title="Blockquote"></button>
-            <button class="ql-code-block" title="Code block"></button>
-          </span>
-          <span class="ql-formats">
-            <button class="ql-link" title="Link"></button>
-            <button class="ql-image" title="Insert Image"></button>
-            <button class="ql-clean" title="Clear formatting"></button>
-          </span>
-          <span class="ql-formats toolbar-diagram-group">
-            <button id="btn-insert-diagram" class="toolbar-diagram-btn" title="Insert Diagram">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="3" width="6" height="6" rx="1"/>
-                <rect x="15" y="3" width="6" height="6" rx="1"/>
-                <rect x="9" y="15" width="6" height="6" rx="1"/>
-                <line x1="6" y1="9" x2="6" y2="12"/>
-                <line x1="18" y1="9" x2="18" y2="12"/>
-                <line x1="6" y1="12" x2="12" y2="15"/>
-                <line x1="18" y1="12" x2="12" y2="15"/>
-              </svg>
-            </button>
-            <button id="btn-insert-sketch" class="toolbar-diagram-btn" title="Insert Sketch">
-              <i data-lucide="pen-tool" style="width: 15px; height: 15px;"></i>
-            </button>
-          </span>
-        </div>
+        <!-- Sticky Notes Workspace (Full Multi-Column Board OR Right Side Dock) -->
+        <section id="sticky-notes-panel" class="hidden mode-board" role="region" aria-label="Sticky Notes">
+          <div id="sticky-panel-header">
+            <div class="sticky-panel-title">
+              <div class="sticky-title-icon">
+                <i data-lucide="sticky-note"></i>
+              </div>
+              <div>
+                <div class="sticky-title-row">
+                  <span>Sticky Notes</span>
+                  <span id="sticky-panel-count" class="sticky-panel-count">0</span>
+                </div>
+                <span class="sticky-panel-sub">Quick capture · Pin to top bar · Pop out anytime</span>
+              </div>
+            </div>
 
-        <!-- Editor body: quill + outline panel -->
-        <div id="editor-body">
-          <div id="quill-editor"></div>
-          <div id="outline-panel" class="hidden">
-            <div id="outline-header">
-              <span>Outline</span>
-              <button id="btn-close-outline" class="icon-btn" title="Close outline">
+            <div class="sticky-panel-actions">
+              <div class="sticky-layout-switch" title="Switch layout">
+                <button id="btn-sticky-mode-board" class="sticky-layout-btn active" type="button" title="Multi-column Grid Board">
+                  <i data-lucide="layout-grid"></i>
+                  <span>Board</span>
+                </button>
+                <button id="btn-sticky-mode-dock" class="sticky-layout-btn" type="button" title="Dock beside Editor">
+                  <i data-lucide="panel-right"></i>
+                  <span>Side Panel</span>
+                </button>
+              </div>
+
+              <button id="btn-sticky-new" class="sticky-new-btn" type="button" title="Create Sticky Note">
+                <i data-lucide="plus"></i>
+                <span>New Note</span>
+              </button>
+              <button id="btn-sticky-close" class="icon-btn" type="button" title="Close Sticky Notes (Esc)">
                 <i data-lucide="x"></i>
               </button>
             </div>
-            <ul id="outline-list"></ul>
           </div>
-        </div>
 
-        <div id="backlinks-section" class="hidden">
-          <h4><i data-lucide="link"></i> Backlinks</h4>
-          <ul id="backlinks-list"></ul>
-        </div>
+          <div id="sticky-panel-controls">
+            <div class="sticky-search-wrap">
+              <i data-lucide="search"></i>
+              <input id="sticky-search-input" type="text" placeholder="Search sticky notes…" autocomplete="off" />
+            </div>
 
-        <div id="editor-footer">
-          <span id="word-count">0 words</span>
-          <span class="footer-divider">·</span>
-          <span id="char-count">0 characters</span>
-        </div>
-      </div>
+            <div class="sticky-color-filters" id="sticky-color-filters" title="Filter by color">
+              <button type="button" class="sticky-color-filter-all active" data-color="all">All Colors</button>
+            </div>
 
-      <!-- Trash View -->
-      <div id="trash-view" class="hidden">
-        <div id="trash-header">
-          <h2><i data-lucide="trash-2"></i> Trash</h2>
-          <button id="btn-empty-trash" class="danger-btn">Empty Trash</button>
-        </div>
-        <ul id="trash-list"></ul>
-        <div id="trash-empty-state" class="hidden">
-          <i data-lucide="check-circle"></i>
-          <p>Trash is empty</p>
-        </div>
+            <div class="sticky-filter-tabs">
+              <button class="sticky-filter-tab active" type="button" data-filter="all">All</button>
+              <button class="sticky-filter-tab" type="button" data-filter="pinned">Pinned</button>
+            </div>
+          </div>
+
+          <div id="sticky-notes-list"></div>
+        </section>
       </div>
 
     </main>
   </div>
+
+  <!-- ─── Floating Pop-Out Sticky Notes Layer ─────────────── -->
+  <div id="floating-sticky-layer"></div>
 
   <!-- ─── Quick Search Modal ─────────────────────────────── -->
   <div id="search-overlay" class="hidden">
@@ -295,6 +584,57 @@
     </div>
   </div>
 
+  <!-- ─── Keyboard Shortcuts Modal ───────────────────────── -->
+  <div id="shortcuts-overlay" class="hidden" role="dialog" aria-label="Keyboard Shortcuts">
+    <div id="shortcuts-modal">
+      <div id="shortcuts-header">
+        <div class="shortcuts-title-wrap">
+          <i data-lucide="keyboard"></i>
+          <div>
+            <h3>Keyboard Shortcuts</h3>
+            <p>Navigate, capture notes, and format faster across The Logs</p>
+          </div>
+        </div>
+        <button id="btn-close-shortcuts" class="icon-btn" type="button" title="Close (Esc)"><i data-lucide="x"></i></button>
+      </div>
+
+      <div id="shortcuts-body">
+        <div class="shortcuts-group">
+          <h4>Workspace & Navigation</h4>
+          <div class="shortcut-row"><span>Quick Search (Pages, Sticky Notes, Folders)</span><div class="shortcut-keys"><kbd>Ctrl</kbd><kbd>K</kbd></div></div>
+          <div class="shortcut-row"><span>Toggle Sidebar</span><div class="shortcut-keys"><kbd>Ctrl</kbd><kbd>\</kbd></div></div>
+          <div class="shortcut-row"><span>Toggle Focus Mode</span><div class="shortcut-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>F</kbd></div></div>
+          <div class="shortcut-row"><span>Toggle Knowledge Graph</span><div class="shortcut-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>G</kbd></div></div>
+          <div class="shortcut-row"><span>Toggle Dark / Light Theme</span><div class="shortcut-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>T</kbd></div></div>
+          <div class="shortcut-row"><span>Open Keyboard Shortcuts</span><div class="shortcut-keys"><kbd>Ctrl</kbd><kbd>/</kbd></div></div>
+        </div>
+
+        <div class="shortcuts-group">
+          <h4>Pages & Folders</h4>
+          <div class="shortcut-row"><span>New Page</span><div class="shortcut-keys"><kbd>Ctrl</kbd><kbd>N</kbd></div></div>
+          <div class="shortcut-row"><span>New Folder</span><div class="shortcut-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>N</kbd></div></div>
+          <div class="shortcut-row"><span>Today's Daily Note</span><div class="shortcut-keys"><kbd>Ctrl</kbd><kbd>D</kbd></div></div>
+          <div class="shortcut-row"><span>Save All Changes Now</span><div class="shortcut-keys"><kbd>Ctrl</kbd><kbd>S</kbd></div></div>
+          <div class="shortcut-row"><span>Toggle Outline Panel</span><div class="shortcut-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>O</kbd></div></div>
+        </div>
+
+        <div class="shortcuts-group">
+          <h4>Sticky Notes</h4>
+          <div class="shortcut-row"><span>Toggle Sticky Notes Board / Panel</span><div class="shortcut-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>S</kbd></div></div>
+          <div class="shortcut-row"><span>Quick New Sticky Note</span><div class="shortcut-keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>S</kbd></div></div>
+          <div class="shortcut-row"><span>Close Active Modal / Panel</span><div class="shortcut-keys"><kbd>Esc</kbd></div></div>
+        </div>
+
+        <div class="shortcuts-group">
+          <h4>Editor & Sketchpad</h4>
+          <div class="shortcut-row"><span>Slash Command Menu</span><div class="shortcut-keys"><kbd>/</kbd></div></div>
+          <div class="shortcut-row"><span>Wiki-Link Autocomplete</span><div class="shortcut-keys"><kbd>[[</kbd></div></div>
+          <div class="shortcut-row"><span>Sketch Tools (Select / Pen / Rect / Circle / Arrow / Text)</span><div class="shortcut-keys"><kbd>V</kbd><kbd>P</kbd><kbd>R</kbd><kbd>C</kbd><kbd>A</kbd><kbd>T</kbd></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ─── Emoji Picker ─────────────────────────────────── -->
   <div id="emoji-picker" class="hidden">
     <div id="emoji-grid"></div>
@@ -305,31 +645,31 @@
     <div id="templates-modal">
       <div id="templates-header">
         <h3><i data-lucide="layout-template"></i> Choose a Template</h3>
-        <button id="btn-close-templates" class="icon-btn"><i data-lucide="x"></i></button>
+        <button id="btn-close-templates" class="icon-btn" type="button"><i data-lucide="x"></i></button>
       </div>
       <div id="templates-list">
-        <button class="template-btn" data-template="blank">
+        <button class="template-btn" type="button" data-template="blank">
           <div class="template-icon"><i data-lucide="file"></i></div>
           <div class="template-info">
             <div class="template-name">Blank Page</div>
             <div class="template-desc">Start fresh with an empty page.</div>
           </div>
         </button>
-        <button class="template-btn" data-template="meeting">
+        <button class="template-btn" type="button" data-template="meeting">
           <div class="template-icon"><i data-lucide="users"></i></div>
           <div class="template-info">
             <div class="template-name">Meeting Notes</div>
             <div class="template-desc">Agenda, attendees, and action items.</div>
           </div>
         </button>
-        <button class="template-btn" data-template="journal">
+        <button class="template-btn" type="button" data-template="journal">
           <div class="template-icon"><i data-lucide="book"></i></div>
           <div class="template-info">
             <div class="template-name">Daily Journal</div>
             <div class="template-desc">Reflections, gratitudes, and daily logs.</div>
           </div>
         </button>
-        <button class="template-btn" data-template="bug">
+        <button class="template-btn" type="button" data-template="bug">
           <div class="template-icon"><i data-lucide="bug"></i></div>
           <div class="template-info">
             <div class="template-name">Bug Report</div>
@@ -345,31 +685,31 @@
     <div id="sketch-modal">
       <div id="sketch-header">
         <div class="sketch-toolbar">
-          <button id="tool-select" class="tool-btn" title="Select (V)"><i data-lucide="mouse-pointer-2"></i></button>
-          <button id="tool-pen" class="tool-btn active" title="Pen (P)"><i data-lucide="pen"></i></button>
-          <button id="tool-rect" class="tool-btn" title="Rectangle (R)"><i data-lucide="square"></i></button>
-          <button id="tool-circle" class="tool-btn" title="Circle (C)"><i data-lucide="circle"></i></button>
-          <button id="tool-arrow" class="tool-btn" title="Arrow (A)"><i data-lucide="arrow-right"></i></button>
-          <button id="tool-text" class="tool-btn" title="Text (T)"><i data-lucide="type"></i></button>
+          <button id="tool-select" class="tool-btn" type="button" title="Select (V)"><i data-lucide="mouse-pointer-2"></i></button>
+          <button id="tool-pen" class="tool-btn active" type="button" title="Pen (P)"><i data-lucide="pen"></i></button>
+          <button id="tool-rect" class="tool-btn" type="button" title="Rectangle (R)"><i data-lucide="square"></i></button>
+          <button id="tool-circle" class="tool-btn" type="button" title="Circle (C)"><i data-lucide="circle"></i></button>
+          <button id="tool-arrow" class="tool-btn" type="button" title="Arrow (A)"><i data-lucide="arrow-right"></i></button>
+          <button id="tool-text" class="tool-btn" type="button" title="Text (T)"><i data-lucide="type"></i></button>
           
           <div class="toolbar-divider"></div>
 
-          <button id="sketch-color-black" class="color-btn active" style="background: #000;"></button>
-          <button id="sketch-color-red" class="color-btn" style="background: #ef4444;"></button>
-          <button id="sketch-color-blue" class="color-btn" style="background: #3b82f6;"></button>
-          <button id="sketch-color-green" class="color-btn" style="background: #10b981;"></button>
+          <button id="sketch-color-black" class="color-btn active" type="button" style="background: #000;"></button>
+          <button id="sketch-color-red" class="color-btn" type="button" style="background: #ef4444;"></button>
+          <button id="sketch-color-blue" class="color-btn" type="button" style="background: #3b82f6;"></button>
+          <button id="sketch-color-green" class="color-btn" type="button" style="background: #10b981;"></button>
           
           <div class="toolbar-divider"></div>
           
-          <button id="btn-sketch-clear" class="icon-btn danger" title="Clear Canvas (Del)"><i data-lucide="trash-2"></i></button>
+          <button id="btn-sketch-clear" class="icon-btn danger" type="button" title="Clear Canvas (Del)"><i data-lucide="trash-2"></i></button>
         </div>
       </div>
       <div id="sketch-canvas-container">
         <canvas id="sketch-canvas" width="600" height="400"></canvas>
       </div>
       <div id="sketch-footer">
-        <button id="btn-sketch-cancel" class="danger-btn">Cancel</button>
-        <button id="btn-sketch-save" class="primary-btn"><i data-lucide="check"></i> Insert Sketch</button>
+        <button id="btn-sketch-cancel" class="danger-btn" type="button">Cancel</button>
+        <button id="btn-sketch-save" class="primary-btn" type="button"><i data-lucide="check"></i> Insert Sketch</button>
       </div>
     </div>
   </div>
@@ -380,7 +720,9 @@
       <li id="ctx-rename"><i data-lucide="pencil"></i> Rename</li>
       <li id="ctx-icon"><i data-lucide="smile"></i> Change Icon</li>
       <li id="ctx-bookmark"><i data-lucide="pin"></i> Pin to Favorites</li>
+      <li id="ctx-split-open"><i data-lucide="columns"></i> Open in Split View</li>
       <li id="ctx-duplicate"><i data-lucide="copy"></i> Duplicate</li>
+      <li id="ctx-save-template"><i data-lucide="bookmark-plus"></i> Save as Template</li>
       <li id="ctx-move-to-folder"><i data-lucide="folder"></i> Move to Folder</li>
       <li class="divider"></li>
       <li id="ctx-export-md"><i data-lucide="file-text"></i> Export as Markdown</li>
@@ -393,8 +735,24 @@
   <!-- ─── Folder Context Menu ───────────────────────────── -->
   <div id="folder-context-menu" class="hidden">
     <ul>
+      <li id="ctx-folder-overview"><i data-lucide="folder-open"></i> Notebook Overview</li>
+      <li id="ctx-folder-new-sub"><i data-lucide="folder-plus"></i> New Sub-Folder</li>
+      <li id="ctx-folder-settings"><i data-lucide="sliders-horizontal"></i> Notebook Settings</li>
+      <li class="divider"></li>
+      <li class="folder-ctx-label">Sort Pages By</li>
+      <li class="folder-sort-option" data-sort="manual"><i data-lucide="grip-vertical"></i> Manual (Drag &amp; Drop)</li>
+      <li class="folder-sort-option" data-sort="updated"><i data-lucide="clock"></i> Recently Updated</li>
+      <li class="folder-sort-option" data-sort="created"><i data-lucide="calendar"></i> Recently Created</li>
+      <li class="folder-sort-option" data-sort="alpha"><i data-lucide="arrow-up-down"></i> Alphabetical (A–Z)</li>
+      <li class="folder-sort-option" data-sort="pinned"><i data-lucide="pin"></i> Pinned First</li>
+      <li class="divider"></li>
       <li id="ctx-folder-rename"><i data-lucide="pencil"></i> Rename Folder</li>
       <li id="ctx-folder-icon"><i data-lucide="smile"></i> Change Icon</li>
+      <li id="ctx-folder-archive"><i data-lucide="archive"></i> Archive / Unarchive</li>
+      <li class="divider"></li>
+      <li id="ctx-folder-export-md"><i data-lucide="file-text"></i> Export Notebook (MD)</li>
+      <li id="ctx-folder-export-pdf"><i data-lucide="file-type-2"></i> Export Notebook (PDF)</li>
+      <li class="divider"></li>
       <li id="ctx-folder-delete" class="danger"><i data-lucide="trash-2"></i> Delete Folder</li>
     </ul>
   </div>
@@ -415,11 +773,11 @@
         </div>
 
         <div id="diagram-tabs">
-          <button id="diagram-tab-gallery" class="diagram-tab active">
+          <button id="diagram-tab-gallery" class="diagram-tab active" type="button">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
             Gallery
           </button>
-          <button id="diagram-tab-code" class="diagram-tab">
+          <button id="diagram-tab-code" class="diagram-tab" type="button">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
             Code
           </button>
@@ -436,10 +794,10 @@
             <option value="pie">Pie Chart</option>
             <option value="mindmap">Mind Map</option>
           </select>
-          <button id="btn-diagram-insert" class="primary-btn hidden">
+          <button id="btn-diagram-insert" class="primary-btn hidden" type="button">
             <i data-lucide="plus-circle"></i> Insert
           </button>
-          <button id="btn-diagram-close" class="icon-btn" title="Close">
+          <button id="btn-diagram-close" class="icon-btn" type="button" title="Close">
             <i data-lucide="x"></i>
           </button>
         </div>
@@ -473,14 +831,60 @@
     </div>
   </div>
 
+  <!-- ─── Custom Templates Container (populated dynamically too) ── -->
+  <div id="custom-templates-anchor" class="hidden"></div>
+
+  <!-- ─── Folder / Notebook Settings Modal ─────────────────── -->
+  <div id="folder-settings-overlay" class="hidden">
+    <div id="folder-settings-modal" class="enterprise-modal">
+      <div class="enterprise-modal-header">
+        <h3><i data-lucide="sliders-horizontal"></i> Notebook Settings</h3>
+        <button id="btn-close-folder-settings" class="icon-btn" type="button"><i data-lucide="x"></i></button>
+      </div>
+      <div id="folder-settings-body" class="enterprise-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ─── Vault & Auto-Backup Settings Modal ───────────────── -->
+  <div id="vault-settings-overlay" class="hidden">
+    <div id="vault-settings-modal" class="enterprise-modal">
+      <div class="enterprise-modal-header">
+        <h3><i data-lucide="shield"></i> Vault Security & Auto-Backup</h3>
+        <button id="btn-close-vault-settings" class="icon-btn" type="button"><i data-lucide="x"></i></button>
+      </div>
+      <div id="vault-settings-body" class="enterprise-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ─── Vault Passcode Lock Overlay ──────────────────────── -->
+  <div id="vault-lock-overlay" class="hidden">
+    <div class="vault-lock-card">
+      <div class="vault-lock-icon"><i data-lucide="lock"></i></div>
+      <h2>The Logs Vault is Locked</h2>
+      <p>Enter your passcode to unlock your offline workspace.</p>
+      <form id="vault-unlock-form">
+        <input id="vault-unlock-input" type="password" placeholder="Enter passcode…" autocomplete="off" />
+        <button class="primary-btn" type="submit">Unlock Vault</button>
+      </form>
+      <div id="vault-unlock-error" class="vault-unlock-error hidden">Incorrect passcode. Please try again.</div>
+    </div>
+  </div>
+
   <!-- Scripts -->
   <script src="libs/quill.js" defer></script>
   <script src="libs/mermaid.min.js" defer></script>
+  <script src="utils/dom.js" defer></script>
+  <script src="utils/sort.js" defer></script>
+  <script src="services/storageClient.js" defer></script>
+  <script src="services/exportService.js" defer></script>
+  <script src="services/backupService.js" defer></script>
   <script src="app.js" defer></script>
   <script src="sidebar.js" defer></script>
   <script src="editor.js" defer></script>
   <script src="search.js" defer></script>
   <script src="diagram.js" defer></script>
   <script src="outline.js" defer></script>
+  <script src="sticky-notes.js" defer></script>
+  <script src="workspace.js" defer></script>
 </body>
 </html>
