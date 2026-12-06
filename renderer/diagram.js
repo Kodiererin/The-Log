@@ -311,6 +311,8 @@ const DiagramModule = (() => {
 
       ((t, idx) => {
         setTimeout(async () => {
+          const overlayEl = document.getElementById('diagram-overlay');
+          if (activeTab !== 'gallery' || (overlayEl && overlayEl.classList.contains('hidden'))) return;
           const previewEl = document.getElementById(`gallery-preview-${t.key}`);
           if (!previewEl) return;
           try {

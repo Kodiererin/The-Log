@@ -261,6 +261,12 @@ const SidebarModule = (() => {
       });
     });
 
+    // Double-click folder name to rename inline
+    wrapper.querySelector('.folder-name').addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+      startFolderRename(folderId);
+    });
+
     // Toggle collapse (or unlock if locked)
     folderHeader.addEventListener('click', async (e) => {
       if (
@@ -641,13 +647,14 @@ const SidebarModule = (() => {
   function startRename(pageId) {
     const li = document.querySelector(`#pages-list .page-item[data-id="${pageId}"]`)
              || document.querySelector(`#bookmarks-list .page-item[data-id="${pageId}"]`);
-    if (!li) return;
+    if (!li || li.classList.contains('renaming')) return;
 
     const titleSpan = li.querySelector('.page-item-title');
     const page = App.getPage(pageId);
-    if (!page) return;
+    if (!page || !titleSpan) return;
 
     li.classList.add('renaming');
+    li.draggable = false;
 
     const input = document.createElement('input');
     input.type = 'text';
@@ -659,24 +666,41 @@ const SidebarModule = (() => {
     input.focus();
     input.select();
 
-    const finish = () => {
-      const newTitle = input.value.trim();
-      App.updatePage(pageId, { title: newTitle });
+    let finished = false;
+    const cleanup = () => {
       li.classList.remove('renaming');
+      li.draggable = true;
+      if (input.parentNode) input.remove();
+    };
+
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      const newTitle = input.value.trim();
+      cleanup();
+      App.updatePage(pageId, { title: newTitle });
       titleSpan.textContent = newTitle || 'Untitled';
-      input.remove();
 
       if (App.state.activePage === pageId) {
         const titleInput = document.getElementById('page-title');
         if (titleInput) titleInput.value = newTitle;
       }
       updatePageTitle(pageId, newTitle);
+      if (window.WorkspaceModule && window.WorkspaceModule.renderTabs) {
+        window.WorkspaceModule.renderTabs();
+      }
+    };
+
+    const cancel = () => {
+      if (finished) return;
+      finished = true;
+      cleanup();
     };
 
     input.addEventListener('blur', finish);
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); finish(); }
-      if (e.key === 'Escape') { li.classList.remove('renaming'); input.remove(); }
+      else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
     });
   }
 
@@ -766,9 +790,12 @@ const SidebarModule = (() => {
 
       if (wasActive) {
         App.state.activePage = null;
-        if (App.state.pages.length > 0) {
-          App.navigateToPage(App.state.pages[0].id);
+        const wm = window.WorkspaceModule;
+        const nextUnlocked = App.state.pages.find(p => !p.folderId || !wm || !wm.isFolderLockedNow(p.folderId));
+        if (nextUnlocked) {
+          App.navigateToPage(nextUnlocked.id);
         } else {
+          if (wm && wm.renderTabs) wm.renderTabs();
           App.showView('empty');
         }
       }
@@ -848,31 +875,57 @@ const SidebarModule = (() => {
   }
 
   function startFolderRename(folderId) {
-    const header = document.querySelector(`.folder-item[data-folder-id="${folderId}"] .folder-name`);
-    if (!header) return;
-    const originalText = header.textContent;
+    const folderHeader = document.querySelector(`.folder-item[data-folder-id="${folderId}"] .folder-header`);
+    if (!folderHeader || folderHeader.classList.contains('renaming')) return;
+    const nameSpan = folderHeader.querySelector('.folder-name');
+    if (!nameSpan) return;
 
-    header.contentEditable = 'true';
-    header.focus();
+    const folderObj = (App.state.folders || []).find(f => f.id === folderId);
+    const originalText = (folderObj && folderObj.name) || nameSpan.textContent || 'Folder';
 
-    const range = document.createRange();
-    range.selectNodeContents(header);
-    const sel = window.getSelection();
-    sel.removeAllRanges();
-    sel.addRange(range);
+    folderHeader.classList.add('renaming');
+    folderHeader.draggable = false;
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'rename-input folder-rename-input';
+    input.value = originalText;
+    input.placeholder = 'Folder name';
+
+    folderHeader.insertBefore(input, nameSpan.nextSibling);
+    input.focus();
+    input.select();
+
+    let finished = false;
+    const cleanup = () => {
+      folderHeader.classList.remove('renaming');
+      folderHeader.draggable = true;
+      if (input.parentNode) input.remove();
+    };
 
     const finish = () => {
-      header.contentEditable = 'false';
-      const newName = header.textContent.trim() || 'Folder';
-      header.textContent = newName;
+      if (finished) return;
+      finished = true;
+      const newName = input.value.trim() || originalText || 'Folder';
+      cleanup();
+      nameSpan.textContent = newName;
       App.renameFolderById(folderId, newName);
     };
 
-    header.addEventListener('blur', finish, { once: true });
-    header.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); header.blur(); }
-      if (e.key === 'Escape') { header.textContent = originalText; header.blur(); }
-    }, { once: true });
+    const cancel = () => {
+      if (finished) return;
+      finished = true;
+      cleanup();
+      nameSpan.textContent = originalText;
+    };
+
+    input.addEventListener('click', (e) => e.stopPropagation());
+    input.addEventListener('mousedown', (e) => e.stopPropagation());
+    input.addEventListener('blur', finish);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); finish(); }
+      else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+    });
   }
 
   function escapeHtml(str) {
