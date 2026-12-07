@@ -129,7 +129,8 @@ Var pid
         StrCpy $guardPendingFlag "$guardRoot\pending-install.flag"
       ${endif}
 
-      ${if} ${FileExists} "$guardPendingFlag"
+      ${if} $guardBackupDone == "1"
+      ${andIf} ${FileExists} "$guardPendingFlag"
       ${andIf} ${FileExists} "$guardPrevAppDir\${APP_EXECUTABLE_FILENAME}"
       ${andIf} $guardOldInstDir != ""
         DetailPrint "Restoring previous ${PRODUCT_NAME} ($guardOldVersion)..."
