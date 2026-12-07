@@ -1,5 +1,6 @@
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, dialog } = require('electron');
 const path = require('path');
+const installRecoveryService = require('./main/services/installRecoveryService');
 const { registerIpcHandlers } = require('./main/ipc/registerHandlers');
 
 // ─── Startup Performance Flags ────────────────────────────────────────────────
@@ -17,6 +18,59 @@ if (!gotTheLock) {
 
 let mainWindow = null;
 let isForceClosing = false;
+let isStartupHealthy = false;
+let isHandlingStartupCrash = false;
+
+const recoveryPaths = installRecoveryService.getDefaultPaths(app);
+const startupPlan = installRecoveryService.prepareStartup({
+  ...recoveryPaths,
+  currentVersion: app.getVersion(),
+});
+
+function handleStartupFailure(reason) {
+  if (isStartupHealthy || isHandlingStartupCrash) return;
+  isHandlingStartupCrash = true;
+
+  const { canRollback } = installRecoveryService.recordStartupCrash({
+    userDataDir: recoveryPaths.userDataDir,
+    installGuardDir: recoveryPaths.installGuardDir,
+    reason,
+  });
+
+  if (canRollback) {
+    try {
+      const res = installRecoveryService.executeRollback({
+        ...recoveryPaths,
+        currentVersion: app.getVersion(),
+      });
+      if (res && res.ok) {
+        try {
+          dialog.showMessageBoxSync({
+            type: 'warning',
+            title: 'The Logs — Restoring Previous Version',
+            message: `The Logs v${app.getVersion()} encountered a startup error after installation.`,
+            detail: `Restoring your previous working version (${res.previousVersion}). All of your notes and data have been preserved safely.`,
+            buttons: ['OK'],
+          });
+        } catch (_) {}
+        app.exit(0);
+        return;
+      }
+    } catch (_) {}
+  }
+}
+
+process.on('uncaughtException', (err) => {
+  if (!isStartupHealthy) {
+    handleStartupFailure(err && err.stack ? err.stack : String(err));
+  }
+});
+
+process.on('unhandledRejection', (reason) => {
+  if (!isStartupHealthy && startupPlan && startupPlan.state && startupPlan.state.upgradePending) {
+    handleStartupFailure(reason && reason.stack ? reason.stack : String(reason));
+  }
+});
 
 function createWindow() {
   isForceClosing = false;
@@ -38,6 +92,18 @@ function createWindow() {
     show: false,
     icon: path.join(__dirname, 'assets', 'icon.png'),
     paintWhenInitiallyHidden: true,
+  });
+
+  mainWindow.webContents.on('render-process-gone', (_, details) => {
+    if (!isStartupHealthy && details && details.reason !== 'clean-exit') {
+      handleStartupFailure(`Renderer crashed during startup: ${details.reason}`);
+    }
+  });
+
+  mainWindow.webContents.on('did-fail-load', (_, errorCode, errorDescription) => {
+    if (!isStartupHealthy) {
+      handleStartupFailure(`Failed to load UI (${errorCode}): ${errorDescription}`);
+    }
   });
 
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
@@ -74,10 +140,34 @@ registerIpcHandlers(
   () => {
     isForceClosing = true;
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close();
+  },
+  () => {
+    isStartupHealthy = true;
   }
 );
 
 app.whenReady().then(() => {
+  if (startupPlan.action === 'rollback-required') {
+    const rb = startupPlan.rollbackInfo || {};
+    const res = installRecoveryService.executeRollback({
+      ...recoveryPaths,
+      currentVersion: app.getVersion(),
+    });
+    if (res && res.ok) {
+      try {
+        dialog.showMessageBoxSync({
+          type: 'warning',
+          title: 'The Logs — Automatic Version Rollback',
+          message: `The Logs v${app.getVersion()} crashed repeatedly after installation.`,
+          detail: `Rolling back to ${rb.previousVersion || 'the previous version'} and restoring your backed-up data so nothing is lost.`,
+          buttons: ['OK'],
+        });
+      } catch (_) {}
+      app.exit(0);
+      return;
+    }
+  }
+
   createWindow();
 
   app.on('activate', () => {

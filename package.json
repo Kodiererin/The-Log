@@ -60,7 +60,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "The Logs"
+      "shortcutName": "The Logs",
+      "include": "build/installer.nsh"
     },
     "mac": {
       "target": "dmg",

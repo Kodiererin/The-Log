@@ -3,9 +3,10 @@ const storageService = require('../services/storageService');
 const attachmentService = require('../services/attachmentService');
 const backupService = require('../services/backupService');
 const exportService = require('../services/exportService');
+const installRecoveryService = require('../services/installRecoveryService');
 const { createPasscodeRecord, verifyPasscodeRecord } = require('../utils/crypto');
 
-function registerIpcHandlers(getMainWindow, onReadyToClose) {
+function registerIpcHandlers(getMainWindow, onReadyToClose, onStartupHealthy) {
   // Window controls
   ipcMain.on('window-minimize', () => {
     const win = getMainWindow();
@@ -22,6 +23,10 @@ function registerIpcHandlers(getMainWindow, onReadyToClose) {
     if (win) win.close();
   });
   ipcMain.on('app-ready-to-close', () => {
+    try {
+      const { userDataDir } = installRecoveryService.getDefaultPaths(app);
+      installRecoveryService.updateGoodConfigMirror(userDataDir);
+    } catch (_) {}
     if (onReadyToClose) onReadyToClose();
   });
 
@@ -77,6 +82,22 @@ function registerIpcHandlers(getMainWindow, onReadyToClose) {
   ipcMain.handle('export-pdf',             (_, payload) => exportService.exportPdf(dialog, getMainWindow(), payload));
   ipcMain.handle('export-folder-markdown', (_, payload) => exportService.exportFolderMarkdown(dialog, getMainWindow(), payload));
   ipcMain.handle('export-folder-pdf',      (_, payload) => exportService.exportFolderPdf(dialog, BrowserWindow, getMainWindow(), payload));
+
+  // Install & Upgrade Recovery
+  ipcMain.handle('notify-startup-healthy', () => {
+    const { userDataDir } = installRecoveryService.getDefaultPaths(app);
+    const state = installRecoveryService.markStartupHealthy({
+      userDataDir,
+      currentVersion: app.getVersion(),
+    });
+    if (onStartupHealthy) onStartupHealthy();
+    return { ok: true, version: state.lastHealthyVersion };
+  });
+
+  ipcMain.handle('get-install-recovery-status', () => {
+    const { userDataDir } = installRecoveryService.getDefaultPaths(app);
+    return installRecoveryService.consumeRecoveryNotice({ userDataDir });
+  });
 }
 
 module.exports = { registerIpcHandlers };

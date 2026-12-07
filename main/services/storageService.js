@@ -1,6 +1,27 @@
 const Store = require('electron-store');
+const { app } = require('electron');
+const { ensureValidUserData, getDefaultPaths } = require('./installRecoveryService');
 
-const store = new Store();
+let storeInstance = null;
+
+function getStore() {
+  if (!storeInstance) {
+    try {
+      if (app && typeof app.getPath === 'function') {
+        const { userDataDir, installGuardDir, legacyUserDataDirs } = getDefaultPaths(app);
+        ensureValidUserData({ userDataDir, installGuardDir, legacyUserDataDirs });
+      }
+    } catch (_) {}
+
+    try {
+      storeInstance = new Store();
+    } catch (_) {
+      // Fallback: clear corrupt file safely and re-open Store
+      storeInstance = new Store({ clearInvalidConfig: true });
+    }
+  }
+  return storeInstance;
+}
 
 const DEFAULT_SETTINGS = {
   theme: 'dark',
@@ -9,29 +30,29 @@ const DEFAULT_SETTINGS = {
 };
 
 const storageService = {
-  getPages: () => store.get('pages', []),
-  savePages: (pages) => { store.set('pages', pages); return true; },
+  getPages: () => getStore().get('pages', []),
+  savePages: (pages) => { getStore().set('pages', pages); return true; },
 
-  getTrash: () => store.get('trash', []),
-  saveTrash: (trash) => { store.set('trash', trash); return true; },
+  getTrash: () => getStore().get('trash', []),
+  saveTrash: (trash) => { getStore().set('trash', trash); return true; },
 
-  getFolders: () => store.get('folders', []),
-  saveFolders: (folders) => { store.set('folders', folders); return true; },
+  getFolders: () => getStore().get('folders', []),
+  saveFolders: (folders) => { getStore().set('folders', folders); return true; },
 
-  getStickyNotes: () => store.get('stickyNotes', []),
-  saveStickyNotes: (notes) => { store.set('stickyNotes', notes); return true; },
+  getStickyNotes: () => getStore().get('stickyNotes', []),
+  saveStickyNotes: (notes) => { getStore().set('stickyNotes', notes); return true; },
 
-  getTemplates: () => store.get('customTemplates', []),
-  saveTemplates: (templates) => { store.set('customTemplates', templates); return true; },
+  getTemplates: () => getStore().get('customTemplates', []),
+  saveTemplates: (templates) => { getStore().set('customTemplates', templates); return true; },
 
-  getSnapshots: () => store.get('snapshots', {}),
-  saveSnapshots: (snapshots) => { store.set('snapshots', snapshots); return true; },
+  getSnapshots: () => getStore().get('snapshots', {}),
+  saveSnapshots: (snapshots) => { getStore().set('snapshots', snapshots); return true; },
 
-  getSettings: () => store.get('settings', DEFAULT_SETTINGS),
-  saveSettings: (settings) => { store.set('settings', settings); return true; },
+  getSettings: () => getStore().get('settings', DEFAULT_SETTINGS),
+  saveSettings: (settings) => { getStore().set('settings', settings); return true; },
 
-  getVaultLock: () => store.get('vaultLock', { enabled: false }),
-  saveVaultLock: (lockData) => { store.set('vaultLock', lockData); return true; },
+  getVaultLock: () => getStore().get('vaultLock', { enabled: false }),
+  saveVaultLock: (lockData) => { getStore().set('vaultLock', lockData); return true; },
 };
 
 module.exports = storageService;

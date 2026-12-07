@@ -25,6 +25,7 @@ test('IPC channels match between main/ipc/registerHandlers.js and preload.js', (
     'export-markdown', 'import-markdown', 'export-pdf',
     'export-folder-markdown', 'export-folder-pdf',
     'app-before-close', 'app-ready-to-close',
+    'notify-startup-healthy', 'get-install-recovery-status',
   ];
 
   channels.forEach(ch => {

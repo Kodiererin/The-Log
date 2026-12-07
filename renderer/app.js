@@ -1288,6 +1288,26 @@ async function initApp() {
   }
 
   refreshIcons();
+
+  // Signal healthy startup & show any upgrade/recovery status notice
+  try {
+    if (window.StorageClient) {
+      await StorageClient.notifyStartupHealthy();
+      const recovery = await StorageClient.getInstallRecoveryStatus();
+      const notice = recovery && recovery.notice;
+      if (notice) {
+        if (notice.type === 'upgrade-data-preserved') {
+          showToast(`Updated to v${notice.version} — your notes and data were safely preserved.`);
+        } else if (notice.type === 'data-restored') {
+          showToast('Your notes and data were automatically restored from backup.');
+        } else if (notice.type === 'rolled-back') {
+          showToast(`Restored previous version (${notice.toVersion}) with all your data intact.`);
+        } else if (notice.type === 'safe-mode-recovery') {
+          showToast('Recovered from startup issue using your backed-up data.');
+        }
+      }
+    }
+  } catch (_) {}
 }
 
 // ── Templates Logic ──────────────────────────────────────────
