@@ -25,6 +25,7 @@ test('IPC channels match between main/ipc/registerHandlers.js and preload.js', (
     'export-markdown', 'import-markdown', 'export-pdf',
     'export-folder-markdown', 'export-folder-pdf',
     'app-before-close', 'app-ready-to-close',
+    'notify-startup-healthy', 'get-install-recovery-status',
   ];
 
   channels.forEach(ch => {
@@ -110,6 +111,45 @@ test('All data-lucide icons exist in bundled renderer/libs/lucide.min.js', () =>
       const iconName = m[1];
       const pascal = iconName.split('-').map(p => p.charAt(0).toUpperCase() + p.slice(1)).join('');
       assert.ok(lucide.includes(pascal), `Icon "${iconName}" (${pascal}) missing from lucide.min.js`);
+    }
+  }
+});
+
+test('All relative require() targets in main/preload exist and are included in package.json build.files', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const buildFiles = (pkg.build && pkg.build.files) || [];
+
+  const mainFiles = ['main.js', 'preload.js'];
+  const collectJs = (dir) => {
+    for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
+      const rel = path.posix.join(dir, entry.name);
+      if (entry.isDirectory()) collectJs(rel);
+      else if (entry.isFile() && entry.name.endsWith('.js')) mainFiles.push(rel);
+    }
+  };
+  collectJs('main');
+
+  const isIncludedInBuild = (relPosix) => buildFiles.some((pattern) => {
+    if (pattern === relPosix) return true;
+    if (pattern.endsWith('/**/*')) {
+      const prefix = pattern.slice(0, -4);
+      return relPosix.startsWith(prefix);
+    }
+    return false;
+  });
+
+  const reqRegex = /require\(['"](\.[^'"]+)['"]\)/g;
+  for (const rel of mainFiles) {
+    assert.ok(isIncludedInBuild(rel), `${rel} must be covered by package.json build.files`);
+    const src = fs.readFileSync(path.join(root, rel), 'utf8');
+    let m;
+    while ((m = reqRegex.exec(src)) !== null) {
+      const resolvedAbs = path.resolve(root, path.dirname(rel), m[1]);
+      const candidates = [resolvedAbs, `${resolvedAbs}.js`, path.join(resolvedAbs, 'index.js')];
+      const existing = candidates.find(c => fs.existsSync(c));
+      assert.ok(existing, `Missing relative require("${m[1]}") in ${rel}`);
+      const existingRel = path.relative(root, existing).replace(/\\/g, '/');
+      assert.ok(isIncludedInBuild(existingRel), `Required module ${existingRel} is not covered by package.json build.files`);
     }
   }
 });

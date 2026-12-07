@@ -40,6 +40,10 @@ const StorageClient = (() => {
     exportPdf:            (payload) => api().exportPdf(payload),
     exportFolderMarkdown: (payload) => api().exportFolderMarkdown(payload),
     exportFolderPdf:      (payload) => api().exportFolderPdf(payload),
+
+    // Install & Upgrade Recovery
+    notifyStartupHealthy:     () => (api().notifyStartupHealthy ? api().notifyStartupHealthy() : Promise.resolve(null)),
+    getInstallRecoveryStatus: () => (api().getInstallRecoveryStatus ? api().getInstallRecoveryStatus() : Promise.resolve(null)),
   };
 })();
 

@@ -5,7 +5,9 @@ bootstrap.css
 bootstrap.js
 bootstrap.json
 bootstrap.jsonp
-build/
+!build/
+build/*
+!build/installer.nsh
 classic.json
 classic.jsonp
 ext/

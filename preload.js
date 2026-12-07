@@ -55,4 +55,8 @@ contextBridge.exposeInMainWorld('api', {
   exportMarkdown: (data) => ipcRenderer.invoke('export-markdown', data),
   exportPdf: (data) => ipcRenderer.invoke('export-pdf', data),
   importMarkdown: () => ipcRenderer.invoke('import-markdown'),
+
+  // Install & Upgrade Recovery
+  notifyStartupHealthy:      () => ipcRenderer.invoke('notify-startup-healthy'),
+  getInstallRecoveryStatus:  () => ipcRenderer.invoke('get-install-recovery-status'),
 });
