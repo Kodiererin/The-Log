@@ -142,6 +142,8 @@ function createRendererSandbox(overrides = {}) {
     window: {
       innerWidth: 1280,
       innerHeight: 820,
+      addEventListener: () => {},
+      removeEventListener: () => {},
       getSelection: () => ({ removeAllRanges: () => {}, addRange: () => {} }),
       api: overrides.api || {
         getPages: async () => [],

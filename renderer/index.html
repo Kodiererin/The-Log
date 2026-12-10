@@ -313,7 +313,16 @@
           <div id="editor-area" class="hidden">
             <!-- Open Page Tabs Bar -->
             <div id="editor-tabs-bar" class="hidden">
+              <button type="button" id="tabs-scroll-left" class="tabs-nav-btn hidden" title="Scroll tabs left" aria-label="Scroll tabs left">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+              </button>
               <div id="editor-tabs-list"></div>
+              <button type="button" id="tabs-scroll-right" class="tabs-nav-btn hidden" title="Scroll tabs right" aria-label="Scroll tabs right">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+              </button>
+              <button type="button" id="tabs-overflow-btn" class="tabs-nav-btn hidden" title="All open tabs" aria-label="All open tabs">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+              </button>
             </div>
 
             <div id="editor-topbar">
@@ -756,6 +765,25 @@
       <li id="ctx-folder-delete" class="danger"><i data-lucide="trash-2"></i> Delete Folder</li>
     </ul>
   </div>
+
+  <!-- ─── Tab Context Menu ──────────────────────────────── -->
+  <div id="tab-context-menu" class="hidden">
+    <ul>
+      <li id="ctx-tab-move-left"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg> Move Left</li>
+      <li id="ctx-tab-move-right"><i data-lucide="arrow-right"></i> Move Right</li>
+      <li id="ctx-tab-move-start"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="5" x2="5" y2="19"></line><polyline points="15 18 9 12 15 6"></polyline></svg> Move to Start</li>
+      <li id="ctx-tab-move-end"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="5" x2="19" y2="19"></line><polyline points="9 18 15 12 9 6"></polyline></svg> Move to End</li>
+      <li class="divider"></li>
+      <li id="ctx-tab-split"><i data-lucide="columns"></i> Open in Split View</li>
+      <li class="divider"></li>
+      <li id="ctx-tab-close"><i data-lucide="x"></i> Close Tab</li>
+      <li id="ctx-tab-close-others"><i data-lucide="minus"></i> Close Other Tabs</li>
+      <li id="ctx-tab-close-right" class="danger"><i data-lucide="trash-2"></i> Close Tabs to the Right</li>
+    </ul>
+  </div>
+
+  <!-- ─── Tabs Overflow Menu ────────────────────────────── -->
+  <div id="tabs-overflow-menu" class="hidden"></div>
 
   <!-- ─── Diagram Editor Modal ──────────────────────────── -->
   <div id="diagram-overlay" class="hidden">

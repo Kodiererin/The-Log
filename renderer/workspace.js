@@ -25,6 +25,11 @@ const WorkspaceModule = (() => {
   let smartTag = null;
   let tasksFilter = 'open'; // 'open' | 'done' | 'all'
   let autoBackupInterval = null;
+  let draggingTabId = null;
+  let dragAutoScrollDir = 0;
+  let dragAutoScrollRaf = null;
+  let ctxTabId = null;
+  let tabsResizeObserver = null;
 
   // ── Sorting Helpers (delegated to SortUtils) ────────────────
   function sortPages(pages, mode = 'manual') {
@@ -696,15 +701,93 @@ const WorkspaceModule = (() => {
   }
 
   // ── Page Tabs & Split View ──────────────────────────────────
+  function clearTabDragIndicators() {
+    document.querySelectorAll('#editor-tabs-list .editor-tab').forEach(el => {
+      el.classList.remove('drag-tab-before', 'drag-tab-after');
+    });
+  }
+
+  function stopTabDragAutoScroll() {
+    dragAutoScrollDir = 0;
+    if (dragAutoScrollRaf != null) {
+      cancelAnimationFrame(dragAutoScrollRaf);
+      dragAutoScrollRaf = null;
+    }
+  }
+
+  function stepTabDragAutoScroll() {
+    if (!draggingTabId || dragAutoScrollDir === 0) {
+      dragAutoScrollRaf = null;
+      return;
+    }
+    const list = document.getElementById('editor-tabs-list');
+    if (list) {
+      list.scrollLeft += dragAutoScrollDir * 10;
+      updateTabsScrollState();
+    }
+    dragAutoScrollRaf = requestAnimationFrame(stepTabDragAutoScroll);
+  }
+
+  function updateTabDragAutoScroll(clientX) {
+    if (!draggingTabId) {
+      stopTabDragAutoScroll();
+      return;
+    }
+    const list = document.getElementById('editor-tabs-list');
+    if (!list) return;
+    const rect = list.getBoundingClientRect();
+    const edgeThreshold = 36;
+    let nextDir = 0;
+    if (clientX < rect.left + edgeThreshold) {
+      nextDir = -1;
+    } else if (clientX > rect.right - edgeThreshold) {
+      nextDir = 1;
+    }
+    dragAutoScrollDir = nextDir;
+    if (nextDir !== 0 && dragAutoScrollRaf == null) {
+      dragAutoScrollRaf = requestAnimationFrame(stepTabDragAutoScroll);
+    } else if (nextDir === 0) {
+      stopTabDragAutoScroll();
+    }
+  }
+
+  function updateTabsScrollState() {
+    const list = document.getElementById('editor-tabs-list');
+    const leftBtn = document.getElementById('tabs-scroll-left');
+    const rightBtn = document.getElementById('tabs-scroll-right');
+    const overflowBtn = document.getElementById('tabs-overflow-btn');
+    if (!list || !leftBtn || !rightBtn || !overflowBtn) return;
+
+    const isOverflowing = list.scrollWidth > list.clientWidth + 1;
+    leftBtn.classList.toggle('hidden', !isOverflowing);
+    rightBtn.classList.toggle('hidden', !isOverflowing);
+    overflowBtn.classList.toggle('hidden', !isOverflowing && App.state.openTabs.length <= 5);
+
+    if (isOverflowing) {
+      leftBtn.disabled = list.scrollLeft <= 1;
+      rightBtn.disabled = list.scrollLeft + list.clientWidth >= list.scrollWidth - 1;
+    } else {
+      leftBtn.disabled = true;
+      rightBtn.disabled = true;
+    }
+  }
+
+  function scrollTabIntoView(pageId, behavior = 'smooth') {
+    const list = document.getElementById('editor-tabs-list');
+    if (!list || !pageId) return;
+    const tabEl = Array.from(list.children).find(el => el.dataset.id === pageId);
+    if (tabEl) {
+      tabEl.scrollIntoView({ behavior, block: 'nearest', inline: 'nearest' });
+      updateTabsScrollState();
+    }
+  }
+
   function ensureTab(pageId) {
     if (!pageId) return;
     if (!App.state.openTabs.includes(pageId)) {
       App.state.openTabs.push(pageId);
-      if (App.state.openTabs.length > 10) {
-        App.state.openTabs.shift();
-      }
     }
-    renderTabs();
+    renderTabs({ scrollActiveIntoView: true });
   }
 
   function closeTab(pageId) {
@@ -716,24 +799,187 @@ const WorkspaceModule = (() => {
       const nextId = App.state.openTabs[idx] || App.state.openTabs[idx - 1] || null;
       if (nextId && App.getPage(nextId)) {
         App.navigateToPage(nextId);
-      } else {
-        App.state.activePage = null;
-        if (window.SidebarModule) window.SidebarModule.setActive(null);
-        App.showView('empty');
+        return;
       }
+      App.state.activePage = null;
+      if (window.SidebarModule) window.SidebarModule.setActive(null);
+      App.showView('empty');
     }
     renderTabs();
   }
 
-  function renderTabs() {
+  function closeOtherTabs(pageId) {
+    if (!App.state.openTabs.includes(pageId)) return;
+    App.state.openTabs = [pageId];
+    if (App.state.activePage !== pageId) {
+      App.navigateToPage(pageId);
+      return;
+    }
+    renderTabs({ scrollActiveIntoView: true });
+  }
+
+  function closeTabsToRight(pageId) {
+    const idx = App.state.openTabs.indexOf(pageId);
+    if (idx === -1 || idx >= App.state.openTabs.length - 1) return;
+    const removed = App.state.openTabs.splice(idx + 1);
+    if (removed.includes(App.state.activePage)) {
+      App.navigateToPage(pageId);
+      return;
+    }
+    renderTabs();
+  }
+
+  function reorderTab(sourceId, targetId, position = 'before') {
+    if (!sourceId || !targetId || sourceId === targetId) return;
+    const tabs = App.state.openTabs;
+    const fromIdx = tabs.indexOf(sourceId);
+    if (fromIdx === -1) return;
+
+    tabs.splice(fromIdx, 1);
+    let toIdx = tabs.indexOf(targetId);
+    if (toIdx === -1) {
+      tabs.push(sourceId);
+    } else {
+      if (position === 'after') toIdx += 1;
+      tabs.splice(toIdx, 0, sourceId);
+    }
+    renderTabs();
+    scrollTabIntoView(sourceId, 'smooth');
+  }
+
+  function moveTabBy(pageId, delta) {
+    const tabs = App.state.openTabs;
+    const idx = tabs.indexOf(pageId);
+    if (idx === -1) return;
+    const nextIdx = Math.max(0, Math.min(tabs.length - 1, idx + delta));
+    if (nextIdx === idx) return;
+    tabs.splice(idx, 1);
+    tabs.splice(nextIdx, 0, pageId);
+    renderTabs();
+    scrollTabIntoView(pageId);
+  }
+
+  function moveTabToEdge(pageId, edge) {
+    const tabs = App.state.openTabs;
+    const idx = tabs.indexOf(pageId);
+    if (idx === -1) return;
+    tabs.splice(idx, 1);
+    if (edge === 'start') {
+      tabs.unshift(pageId);
+    } else {
+      tabs.push(pageId);
+    }
+    renderTabs();
+    scrollTabIntoView(pageId);
+  }
+
+  function hideTabMenus() {
+    const ctxMenu = document.getElementById('tab-context-menu');
+    if (ctxMenu) ctxMenu.classList.add('hidden');
+    const overflowMenu = document.getElementById('tabs-overflow-menu');
+    if (overflowMenu) overflowMenu.classList.add('hidden');
+  }
+
+  function showTabContextMenu(e, pageId) {
+    const menu = document.getElementById('tab-context-menu');
+    if (!menu) return;
+    e.preventDefault();
+    e.stopPropagation();
+    hideTabMenus();
+
+    ctxTabId = pageId;
+    const idx = App.state.openTabs.indexOf(pageId);
+    const total = App.state.openTabs.length;
+
+    const setDisabled = (id, disabled) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle('disabled', disabled);
+    };
+    setDisabled('ctx-tab-move-left', idx <= 0);
+    setDisabled('ctx-tab-move-start', idx <= 0);
+    setDisabled('ctx-tab-move-right', idx === -1 || idx >= total - 1);
+    setDisabled('ctx-tab-move-end', idx === -1 || idx >= total - 1);
+    setDisabled('ctx-tab-close-others', total <= 1);
+    setDisabled('ctx-tab-close-right', idx === -1 || idx >= total - 1);
+
+    menu.classList.remove('hidden');
+    const rect = menu.getBoundingClientRect();
+    const x = Math.min(e.clientX, window.innerWidth - rect.width - 8);
+    const y = Math.min(e.clientY, window.innerHeight - rect.height - 8);
+    menu.style.left = `${Math.max(8, x)}px`;
+    menu.style.top = `${Math.max(8, y)}px`;
+    App.refreshIcons();
+  }
+
+  function renderTabsOverflowMenu() {
+    const menu = document.getElementById('tabs-overflow-menu');
+    if (!menu) return;
+    menu.innerHTML = '';
+
+    App.state.openTabs.forEach((id) => {
+      const page = App.getPage(id);
+      if (!page) return;
+      const item = document.createElement('div');
+      item.className = `tabs-overflow-item${App.state.activePage === id ? ' active' : ''}`;
+      item.innerHTML = `
+        <span class="tabs-overflow-item-icon">${App.escapeHtml(page.icon || '📄')}</span>
+        <span class="tabs-overflow-item-title">${App.escapeHtml(page.title || 'Untitled')}</span>
+        <button type="button" class="tabs-overflow-item-close" title="Close tab">×</button>
+      `;
+      item.addEventListener('click', (ev) => {
+        if (ev.target.closest('.tabs-overflow-item-close')) {
+          ev.stopPropagation();
+          closeTab(id);
+          if (!menu.classList.contains('hidden')) {
+            if (App.state.openTabs.length === 0) {
+              menu.classList.add('hidden');
+            } else {
+              renderTabsOverflowMenu();
+            }
+          }
+        } else {
+          menu.classList.add('hidden');
+          App.navigateToPage(id);
+        }
+      });
+      menu.appendChild(item);
+    });
+  }
+
+  function toggleTabsOverflowMenu(e) {
+    e.stopPropagation();
+    const menu = document.getElementById('tabs-overflow-menu');
+    const btn = document.getElementById('tabs-overflow-btn');
+    const ctxMenu = document.getElementById('tab-context-menu');
+    if (ctxMenu) ctxMenu.classList.add('hidden');
+    if (!menu || !btn) return;
+
+    if (!menu.classList.contains('hidden')) {
+      menu.classList.add('hidden');
+      return;
+    }
+
+    renderTabsOverflowMenu();
+    menu.classList.remove('hidden');
+    const btnRect = btn.getBoundingClientRect();
+    const menuRect = menu.getBoundingClientRect();
+    const x = Math.min(btnRect.right - menuRect.width, window.innerWidth - menuRect.width - 8);
+    const y = Math.min(btnRect.bottom + 4, window.innerHeight - menuRect.height - 8);
+    menu.style.left = `${Math.max(8, x)}px`;
+    menu.style.top = `${Math.max(8, y)}px`;
+  }
+
+  function renderTabs(options = {}) {
     const bar = document.getElementById('editor-tabs-bar');
     const list = document.getElementById('editor-tabs-list');
     if (!bar || !list) return;
 
+    const prevScrollLeft = list.scrollLeft;
     App.state.openTabs = App.state.openTabs.filter(id => Boolean(App.getPage(id)));
     if (App.state.openTabs.length === 0) {
       bar.classList.add('hidden');
       list.innerHTML = '';
+      hideTabMenus();
       return;
     }
 
@@ -745,12 +991,15 @@ const WorkspaceModule = (() => {
       if (!page) return;
       const tab = document.createElement('div');
       tab.className = `editor-tab${App.state.activePage === id ? ' active' : ''}`;
+      tab.dataset.id = id;
+      tab.draggable = true;
       tab.title = page.title || 'Untitled';
       tab.innerHTML = `
         <span class="editor-tab-icon">${App.escapeHtml(page.icon || '📄')}</span>
         <span class="editor-tab-title">${App.escapeHtml(page.title || 'Untitled')}</span>
         <button type="button" class="editor-tab-close" title="Close tab">×</button>
       `;
+
       tab.addEventListener('click', (e) => {
         if (e.target.closest('.editor-tab-close')) {
           e.stopPropagation();
@@ -759,8 +1008,222 @@ const WorkspaceModule = (() => {
           App.navigateToPage(id);
         }
       });
+
+      tab.addEventListener('auxclick', (e) => {
+        if (e.button === 1) {
+          e.preventDefault();
+          e.stopPropagation();
+          closeTab(id);
+        }
+      });
+
+      tab.addEventListener('contextmenu', (e) => showTabContextMenu(e, id));
+
+      tab.addEventListener('dragstart', (e) => {
+        if (e.target.closest('.editor-tab-close')) {
+          e.preventDefault();
+          return;
+        }
+        draggingTabId = id;
+        if (e.dataTransfer) {
+          e.dataTransfer.setData('text/editor-tab-id', id);
+          e.dataTransfer.setData('text/plain', id);
+          e.dataTransfer.effectAllowed = 'move';
+        }
+        tab.classList.add('dragging-tab');
+      });
+
+      tab.addEventListener('dragend', () => {
+        draggingTabId = null;
+        stopTabDragAutoScroll();
+        clearTabDragIndicators();
+        tab.classList.remove('dragging-tab');
+      });
+
+      tab.addEventListener('dragover', (e) => {
+        if (!e.dataTransfer || !Array.from(e.dataTransfer.types).includes('text/editor-tab-id')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.dataTransfer.dropEffect = 'move';
+        updateTabDragAutoScroll(e.clientX);
+        if (draggingTabId === id) {
+          clearTabDragIndicators();
+          return;
+        }
+        const rect = tab.getBoundingClientRect();
+        const isAfter = e.clientX > rect.left + rect.width / 2;
+        clearTabDragIndicators();
+        tab.classList.add(isAfter ? 'drag-tab-after' : 'drag-tab-before');
+      });
+
+      tab.addEventListener('dragleave', (e) => {
+        if (!tab.contains(e.relatedTarget)) {
+          tab.classList.remove('drag-tab-before', 'drag-tab-after');
+        }
+      });
+
+      tab.addEventListener('drop', (e) => {
+        if (!e.dataTransfer || !Array.from(e.dataTransfer.types).includes('text/editor-tab-id')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const rect = tab.getBoundingClientRect();
+        const position = e.clientX > rect.left + rect.width / 2 ? 'after' : 'before';
+        const sourceId = e.dataTransfer.getData('text/editor-tab-id') || draggingTabId;
+        stopTabDragAutoScroll();
+        clearTabDragIndicators();
+        if (sourceId && sourceId !== id) {
+          reorderTab(sourceId, id, position);
+        }
+      });
+
       list.appendChild(tab);
     });
+
+    list.scrollLeft = prevScrollLeft;
+    if (options.scrollActiveIntoView && App.state.activePage) {
+      scrollTabIntoView(App.state.activePage, 'smooth');
+    } else {
+      updateTabsScrollState();
+    }
+
+    const overflowMenu = document.getElementById('tabs-overflow-menu');
+    if (overflowMenu && !overflowMenu.classList.contains('hidden')) {
+      renderTabsOverflowMenu();
+    }
+  }
+
+  function initTabsControls() {
+    const list = document.getElementById('editor-tabs-list');
+    const leftBtn = document.getElementById('tabs-scroll-left');
+    const rightBtn = document.getElementById('tabs-scroll-right');
+    const overflowBtn = document.getElementById('tabs-overflow-btn');
+
+    if (list) {
+      list.addEventListener('scroll', updateTabsScrollState, { passive: true });
+      list.addEventListener('wheel', (e) => {
+        if (list.scrollWidth <= list.clientWidth) return;
+        const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+        if (delta !== 0) {
+          e.preventDefault();
+          list.scrollLeft += delta;
+          updateTabsScrollState();
+        }
+      }, { passive: false });
+
+      list.addEventListener('dragover', (e) => {
+        if (!e.dataTransfer || !Array.from(e.dataTransfer.types).includes('text/editor-tab-id')) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        updateTabDragAutoScroll(e.clientX);
+        const tabs = Array.from(list.querySelectorAll('.editor-tab'));
+        if (tabs.length === 0) return;
+        clearTabDragIndicators();
+        const firstRect = tabs[0].getBoundingClientRect();
+        const lastRect = tabs[tabs.length - 1].getBoundingClientRect();
+        if (e.clientX < firstRect.left) {
+          if (tabs[0].dataset.id !== draggingTabId) tabs[0].classList.add('drag-tab-before');
+        } else if (e.clientX > lastRect.right) {
+          if (tabs[tabs.length - 1].dataset.id !== draggingTabId) tabs[tabs.length - 1].classList.add('drag-tab-after');
+        }
+      });
+
+      list.addEventListener('dragleave', (e) => {
+        if (!list.contains(e.relatedTarget)) {
+          stopTabDragAutoScroll();
+          clearTabDragIndicators();
+        }
+      });
+
+      list.addEventListener('drop', (e) => {
+        if (!e.dataTransfer || !Array.from(e.dataTransfer.types).includes('text/editor-tab-id')) return;
+        e.preventDefault();
+        const sourceId = e.dataTransfer.getData('text/editor-tab-id') || draggingTabId;
+        stopTabDragAutoScroll();
+        clearTabDragIndicators();
+        if (!sourceId) return;
+        const tabs = Array.from(list.querySelectorAll('.editor-tab'));
+        if (tabs.length === 0) return;
+        const firstRect = tabs[0].getBoundingClientRect();
+        if (e.clientX < firstRect.left) {
+          moveTabToEdge(sourceId, 'start');
+        } else {
+          moveTabToEdge(sourceId, 'end');
+        }
+      });
+
+      if (typeof ResizeObserver !== 'undefined') {
+        tabsResizeObserver = new ResizeObserver(() => updateTabsScrollState());
+        tabsResizeObserver.observe(list);
+      }
+    }
+
+    const bindScrollBtn = (btn, direction) => {
+      if (!btn || !list) return;
+      btn.addEventListener('click', () => {
+        list.scrollBy({ left: direction * 200, behavior: 'smooth' });
+      });
+      btn.addEventListener('dragover', (e) => {
+        if (!e.dataTransfer || !Array.from(e.dataTransfer.types).includes('text/editor-tab-id')) return;
+        e.preventDefault();
+        dragAutoScrollDir = direction;
+        if (dragAutoScrollRaf == null) {
+          dragAutoScrollRaf = requestAnimationFrame(stepTabDragAutoScroll);
+        }
+      });
+      btn.addEventListener('dragleave', () => {
+        stopTabDragAutoScroll();
+      });
+    };
+
+    bindScrollBtn(leftBtn, -1);
+    bindScrollBtn(rightBtn, 1);
+
+    if (overflowBtn) {
+      overflowBtn.addEventListener('click', toggleTabsOverflowMenu);
+    }
+
+    const bindCtxAction = (elId, handler) => {
+      const el = document.getElementById(elId);
+      if (el) {
+        el.addEventListener('click', () => {
+          const targetId = ctxTabId;
+          hideTabMenus();
+          if (targetId) handler(targetId);
+        });
+      }
+    };
+
+    bindCtxAction('ctx-tab-move-left', (id) => moveTabBy(id, -1));
+    bindCtxAction('ctx-tab-move-right', (id) => moveTabBy(id, 1));
+    bindCtxAction('ctx-tab-move-start', (id) => moveTabToEdge(id, 'start'));
+    bindCtxAction('ctx-tab-move-end', (id) => moveTabToEdge(id, 'end'));
+    bindCtxAction('ctx-tab-split', (id) => openSplitView(id));
+    bindCtxAction('ctx-tab-close', (id) => closeTab(id));
+    bindCtxAction('ctx-tab-close-others', (id) => closeOtherTabs(id));
+    bindCtxAction('ctx-tab-close-right', (id) => closeTabsToRight(id));
+
+    document.addEventListener('click', (e) => {
+      const ctxMenu = document.getElementById('tab-context-menu');
+      const overflowMenu = document.getElementById('tabs-overflow-menu');
+      const overflowBtnEl = document.getElementById('tabs-overflow-btn');
+      if (ctxMenu && !ctxMenu.classList.contains('hidden') && !ctxMenu.contains(e.target)) {
+        ctxMenu.classList.add('hidden');
+      }
+      if (
+        overflowMenu &&
+        !overflowMenu.classList.contains('hidden') &&
+        !overflowMenu.contains(e.target) &&
+        !(overflowBtnEl && overflowBtnEl.contains(e.target))
+      ) {
+        overflowMenu.classList.add('hidden');
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') hideTabMenus();
+    });
+
+    window.addEventListener('resize', updateTabsScrollState);
   }
 
   function initSplitQuill() {
@@ -1201,6 +1664,7 @@ const WorkspaceModule = (() => {
       });
     }
 
+    initTabsControls();
     runRollingBackup(false);
     autoBackupInterval = setInterval(() => runRollingBackup(false), 30 * 60 * 1000);
   }

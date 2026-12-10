@@ -91,6 +91,12 @@ test('All CSS variables are defined, offline font only, and print stylesheet exi
   while ((um = useRegex.exec(allCss)) !== null) {
     assert.ok(definedVars.has(um[1]), `Undefined CSS variable ${um[1]}`);
   }
+
+  const editorCss = fs.readFileSync(path.join(root, 'renderer/styles/editor.css'), 'utf8');
+  const workspaceCss = fs.readFileSync(path.join(root, 'renderer/styles/workspace.css'), 'utf8');
+  assert.match(editorCss, /#editor-header\s*\{[^}]*max-width:\s*none;/);
+  assert.match(editorCss, /\.ql-editor\s*\{[^}]*max-width:\s*none;/);
+  assert.match(workspaceCss, /\.hub-container\s*\{[^}]*max-width:\s*none;/);
 });
 
 test('All data-lucide icons exist in bundled renderer/libs/lucide.min.js', () => {
