@@ -97,11 +97,12 @@ body.focus-mode #app-layout {
 }
 
 body.focus-mode #main-content {
-  max-width: 960px;
-  margin: 0 auto;
-  border-left: 1px solid var(--border);
-  border-right: 1px solid var(--border);
-  box-shadow: var(--shadow-md);
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  border-left: none;
+  border-right: none;
+  box-shadow: none;
 }
 
 /* ── Editor Header (Icon + Title) ─────────────────────────── */
@@ -110,8 +111,8 @@ body.focus-mode #main-content {
   align-items: center;
   gap: 12px;
   width: 100%;
-  max-width: 860px;
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
   padding: 20px 48px 10px;
   flex-shrink: 0;
 }
@@ -153,14 +154,14 @@ body.focus-mode #main-content {
 
 /* ── Quill Toolbar ────────────────────────────────────────── */
 #toolbar {
-  padding: 6px 24px;
+  padding: 6px 48px !important;
   border: none !important;
   border-top: 1px solid var(--border-subtle) !important;
   border-bottom: 1px solid var(--border) !important;
   background: var(--bg-surface) !important;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 2px;
   flex-shrink: 0;
   flex-wrap: wrap;
@@ -284,8 +285,8 @@ body.focus-mode #main-content {
 .ql-editor {
   flex: 1;
   width: 100%;
-  max-width: 860px;
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
   padding: 24px 48px 80px !important;
   font-family: var(--font) !important;
   font-size: 15.5px !important;
@@ -749,6 +750,9 @@ body.focus-mode #main-content {
   #diagram-overlay,
   #context-menu,
   #folder-context-menu,
+  #tab-context-menu,
+  #tabs-overflow-menu,
+  #editor-tabs-bar,
   #emoji-picker,
   .app-toast,
   .sticky-undo-toast {
