@@ -34,6 +34,10 @@
   color: var(--text-primary);
 }
 
+.sidebar-view-pill-wide {
+  grid-column: 1 / -1;
+}
+
 .sidebar-view-pill.active {
   background: var(--accent-dim);
   border-color: rgba(99, 102, 241, 0.35);
@@ -246,6 +250,9 @@
 .editor-tab.active {
   background: var(--bg-base);
   border-color: var(--border);
+  border-bottom: 1px solid var(--bg-base);
+  margin-bottom: -1px;
+  padding-bottom: 1px;
   color: var(--text-primary);
   font-weight: 600;
 }
@@ -295,8 +302,14 @@
   font-size: 13px;
   line-height: 1;
   cursor: pointer;
-  opacity: 0.65;
+  opacity: 0.35;
   flex-shrink: 0;
+  transition: opacity var(--transition-fast), background var(--transition-fast), color var(--transition-fast);
+}
+
+.editor-tab:hover .editor-tab-close,
+.editor-tab.active .editor-tab-close {
+  opacity: 0.75;
 }
 
 .editor-tab-close:hover {

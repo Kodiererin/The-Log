@@ -53,8 +53,16 @@ function createMockElement(tagName = 'div', id = '') {
     },
     appendChild: (child) => {
       if (child) {
-        child.parentNode = el;
-        children.push(child);
+        if (child.nodeType === 11 && Array.isArray(child.children)) {
+          const moved = child.children.splice(0, child.children.length);
+          moved.forEach(m => {
+            m.parentNode = el;
+            children.push(m);
+          });
+        } else {
+          child.parentNode = el;
+          children.push(child);
+        }
       }
       return child;
     },
@@ -123,6 +131,11 @@ function createRendererSandbox(overrides = {}) {
     body: createMockElement('body'),
     getElementById,
     createElement: (tag) => createMockElement(tag),
+    createDocumentFragment: () => {
+      const frag = createMockElement('#fragment');
+      frag.nodeType = 11;
+      return frag;
+    },
     createTextNode: (text) => ({ nodeType: 3, textContent: String(text) }),
     createRange: () => ({ selectNodeContents: () => {} }),
     querySelector: overrides.querySelector || (() => null),
@@ -158,6 +171,8 @@ function createRendererSandbox(overrides = {}) {
         saveTemplates: async () => true,
         getSnapshots: async () => ({}),
         saveSnapshots: async () => true,
+        getCalendarPlans: async () => [],
+        saveCalendarPlans: async () => true,
         getSettings: async () => ({ theme: 'dark', sidebarWidth: 260, workspaceSort: 'manual' }),
         saveSettings: async () => true,
         getVaultLockStatus: async () => ({ enabled: false }),
@@ -199,7 +214,7 @@ function createRendererSandbox(overrides = {}) {
     const code = fs.readFileSync(path.join(root, relPath), 'utf8');
     vm.runInNewContext(code, sandbox, { filename: relPath });
     // Mirror window exports onto sandbox global scope like browsers do
-    for (const key of ['AppUtils', 'SortUtils', 'StorageClient', 'ExportService', 'BackupService', 'App', 'SidebarModule', 'StickyNotesModule', 'WorkspaceModule', 'SearchModule', 'OutlineModule']) {
+    for (const key of ['AppUtils', 'SortUtils', 'StorageClient', 'ExportService', 'BackupService', 'App', 'SidebarModule', 'StickyNotesModule', 'WorkspaceModule', 'CalendarModule', 'SearchModule', 'OutlineModule']) {
       if (sandbox.window[key] !== undefined) sandbox[key] = sandbox.window[key];
     }
   };

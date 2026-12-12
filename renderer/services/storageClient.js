@@ -19,9 +19,11 @@ const StorageClient = (() => {
     saveStickyNotes: (notes) => api().saveStickyNotes(notes),
     getTemplates:    () => api().getTemplates(),
     saveTemplates:   (templates) => api().saveTemplates(templates),
-    getSnapshots:    () => api().getSnapshots(),
-    saveSnapshots:   (snapshots) => api().saveSnapshots(snapshots),
-    getSettings:     () => api().getSettings(),
+    getSnapshots:      () => api().getSnapshots(),
+    saveSnapshots:     (snapshots) => api().saveSnapshots(snapshots),
+    getCalendarPlans:  () => (api().getCalendarPlans ? api().getCalendarPlans() : Promise.resolve([])),
+    saveCalendarPlans: (plans) => (api().saveCalendarPlans ? api().saveCalendarPlans(plans) : Promise.resolve(true)),
+    getSettings:       () => api().getSettings(),
     saveSettings:    (settings) => api().saveSettings(settings),
 
     // Attachments & Vault Lock

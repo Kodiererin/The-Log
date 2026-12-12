@@ -31,6 +31,10 @@ contextBridge.exposeInMainWorld('api', {
   getSnapshots:  () => ipcRenderer.invoke('get-snapshots'),
   saveSnapshots: (snapshots) => ipcRenderer.invoke('save-snapshots', snapshots),
 
+  // Calendar Plans & Goals
+  getCalendarPlans:  () => ipcRenderer.invoke('get-calendar-plans'),
+  saveCalendarPlans: (plans) => ipcRenderer.invoke('save-calendar-plans', plans),
+
   // External Attachments
   saveAttachment: (payload) => ipcRenderer.invoke('save-attachment', payload),
 

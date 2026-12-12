@@ -14,6 +14,7 @@ const AppState = {
   stickyNotes: [],       // [{ id, title, content, color, pinned, floating, x, y, ... }]
   customTemplates: [],   // [{ id, name, icon, content }]
   snapshots: {},         // { [pageId]: [{ id, title, content, createdAt }] }
+  calendarPlans: [],     // [{ id, date, title, notes, kind, category, priority, time, completed, linkedPageId, createdAt, updatedAt }]
   openTabs: [],
   splitPageId: null,
   activeFolderOverview: null,
@@ -48,6 +49,7 @@ async function flushAllSaves() {
     StorageClient.saveStickyNotes(AppState.stickyNotes),
     StorageClient.saveTemplates(AppState.customTemplates),
     StorageClient.saveSnapshots(AppState.snapshots),
+    StorageClient.saveCalendarPlans(AppState.calendarPlans),
     StorageClient.saveTrash(AppState.trash),
     StorageClient.saveSettings(AppState.settings),
   ]);
@@ -55,7 +57,7 @@ async function flushAllSaves() {
 
 // ── Storage Helpers ──────────────────────────────────────────
 async function loadData() {
-  const [pages, trash, settings, folders, stickyNotes, customTemplates, snapshots] = await Promise.all([
+  const [pages, trash, settings, folders, stickyNotes, customTemplates, snapshots, calendarPlans] = await Promise.all([
     StorageClient.getPages(),
     StorageClient.getTrash(),
     StorageClient.getSettings(),
@@ -63,6 +65,7 @@ async function loadData() {
     StorageClient.getStickyNotes(),
     StorageClient.getTemplates(),
     StorageClient.getSnapshots(),
+    StorageClient.getCalendarPlans(),
   ]);
   AppState.pages           = pages           || [];
   AppState.trash           = trash           || [];
@@ -70,6 +73,7 @@ async function loadData() {
   AppState.stickyNotes     = stickyNotes     || [];
   AppState.customTemplates = customTemplates || [];
   AppState.snapshots       = snapshots       || {};
+  AppState.calendarPlans   = calendarPlans   || [];
   AppState.settings        = settings        || { theme: 'dark', sidebarWidth: 260, workspaceSort: 'manual' };
   AppState.collapsedFolders = new Set(Array.isArray(AppState.settings.collapsedFolders) ? AppState.settings.collapsedFolders : []);
 }
@@ -92,6 +96,10 @@ const persistFolders = debounce(async () => {
 
 const persistStickyNotes = debounce(async () => {
   await StorageClient.saveStickyNotes(AppState.stickyNotes);
+}, 250);
+
+const persistCalendarPlans = debounce(async () => {
+  await StorageClient.saveCalendarPlans(AppState.calendarPlans);
 }, 250);
 
 // ── Page CRUD ────────────────────────────────────────────────
@@ -475,6 +483,7 @@ async function applyImportData(backupData, mode) {
     AppState.folders         = backupData.folders         || [];
     AppState.stickyNotes     = backupData.stickyNotes     || [];
     AppState.customTemplates = backupData.customTemplates || [];
+    AppState.calendarPlans   = backupData.calendarPlans   || [];
     AppState.trash           = backupData.trash           || [];
     if (backupData.settings) AppState.settings = { ...AppState.settings, ...backupData.settings };
   } else {
@@ -495,6 +504,10 @@ async function applyImportData(backupData, mode) {
     (backupData.customTemplates || []).forEach(t => {
       if (!existingTplIds.has(t.id)) AppState.customTemplates.push(t);
     });
+    const existingPlanIds = new Set(AppState.calendarPlans.map(p => p.id));
+    (backupData.calendarPlans || []).forEach(p => {
+      if (!existingPlanIds.has(p.id)) AppState.calendarPlans.push(p);
+    });
     (backupData.trash || []).forEach(t => {
       if (!AppState.trash.some(existing => existing.id === t.id)) AppState.trash.push(t);
     });
@@ -504,6 +517,7 @@ async function applyImportData(backupData, mode) {
   await window.api.saveFolders(AppState.folders);
   await window.api.saveStickyNotes(AppState.stickyNotes);
   await window.api.saveTemplates(AppState.customTemplates);
+  await StorageClient.saveCalendarPlans(AppState.calendarPlans);
   await window.api.saveTrash(AppState.trash);
   await window.api.saveSettings(AppState.settings);
 
@@ -512,6 +526,10 @@ async function applyImportData(backupData, mode) {
   if (window.WorkspaceModule) {
     window.WorkspaceModule.renderCustomTemplates();
     window.WorkspaceModule.updateOpenTasksBadge();
+  }
+  if (window.CalendarModule) {
+    window.CalendarModule.render();
+    window.CalendarModule.updateCalendarBadge();
   }
   updateTrashBadge();
 
@@ -560,6 +578,7 @@ function showView(view) {
   const folderOverview = document.getElementById('folder-overview');
   const smartView      = document.getElementById('smart-view');
   const tasksView      = document.getElementById('tasks-view');
+  const calendarView   = document.getElementById('calendar-view');
 
   emptyState.classList.add('hidden');
   editorArea.classList.add('hidden');
@@ -568,6 +587,14 @@ function showView(view) {
   if (folderOverview) folderOverview.classList.add('hidden');
   if (smartView)      smartView.classList.add('hidden');
   if (tasksView)      tasksView.classList.add('hidden');
+  if (calendarView)   calendarView.classList.add('hidden');
+
+  const btnSmartTasks = document.getElementById('btn-smart-tasks');
+  const btnSmartViews = document.getElementById('btn-smart-views');
+  const btnCalendar   = document.getElementById('btn-calendar-view');
+  if (btnSmartTasks) btnSmartTasks.classList.toggle('active', view === 'tasks-view');
+  if (btnSmartViews) btnSmartViews.classList.toggle('active', view === 'smart-view');
+  if (btnCalendar)   btnCalendar.classList.toggle('active', view === 'calendar-view');
 
   AppState.activeView = view;
 
@@ -591,6 +618,8 @@ function showView(view) {
     if (smartView) smartView.classList.remove('hidden');
   } else if (view === 'tasks-view') {
     if (tasksView) tasksView.classList.remove('hidden');
+  } else if (view === 'calendar-view') {
+    if (calendarView) calendarView.classList.remove('hidden');
   } else {
     emptyState.classList.remove('hidden');
   }
@@ -600,9 +629,11 @@ async function navigateToPage(id) {
   const page = getPage(id);
   if (!page) return;
 
+  let unlockedDuringNav = false;
   if (page.folderId && window.WorkspaceModule && window.WorkspaceModule.isFolderLockedNow(page.folderId)) {
     const unlocked = await window.WorkspaceModule.unlockFolderPrompt(page.folderId);
     if (!unlocked) return;
+    unlockedDuringNav = true;
   }
 
   if (AppState.activePage && window.EditorModule) {
@@ -618,8 +649,12 @@ async function navigateToPage(id) {
   showView('editor');
 
   if (window.SidebarModule) {
-    window.SidebarModule.render();
-    window.SidebarModule.setActive(id);
+    const pagesList = document.getElementById('pages-list');
+    if (unlockedDuringNav || (pagesList && pagesList.children.length === 0 && AppState.pages.length > 0)) {
+      window.SidebarModule.render();
+    } else {
+      window.SidebarModule.setActive(id);
+    }
   }
   if (window.EditorModule && AppState.editorReady) window.EditorModule.loadPage(page);
   if (window.WorkspaceModule) {
@@ -1072,6 +1107,7 @@ async function initApp() {
   if (window.OutlineModule)     window.OutlineModule.init();
   if (window.StickyNotesModule) window.StickyNotesModule.init();
   if (window.WorkspaceModule)   window.WorkspaceModule.init();
+  if (window.CalendarModule)    window.CalendarModule.init();
 
   document.getElementById('btn-new-page').addEventListener('click', createNewPageAndNavigate);
   document.getElementById('btn-create-first').addEventListener('click', createNewPageAndNavigate);
@@ -1481,6 +1517,7 @@ window.App = {
   persistPages,
   persistSettings,
   persistStickyNotes,
+  persistCalendarPlans,
   persistCollapsedFolders,
   extractPlainText,
   getLocalDateString,

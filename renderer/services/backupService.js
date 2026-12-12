@@ -14,6 +14,7 @@ const BackupService = (() => {
       folders: state.folders,
       stickyNotes: state.stickyNotes,
       customTemplates: state.customTemplates,
+      calendarPlans: state.calendarPlans || [],
       trash: state.trash,
       settings: state.settings,
     };

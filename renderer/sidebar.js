@@ -1,25 +1,138 @@
 /* ─────────────────────────────────────────────────────────────
-   SIDEBAR.JS — Page List, Folders, Drag-and-Drop, Context Menu,
-                Inline Rename, Bookmarks, Custom Icons
+   SIDEBAR.JS — Optimized Page List, Folders, Filter, Drag-and-Drop,
+                Context Menu, Inline Rename, Bookmarks & Lazy Hydration
    ───────────────────────────────────────────────────────────── */
 
 'use strict';
 
 const SidebarModule = (() => {
+  const HTML_ESCAPE_MAP = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  };
+  const HTML_ESCAPE_RE = /[&<>"']/g;
+
+  const SVG_GRIP = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="12" r="1"></circle><circle cx="9" cy="5" r="1"></circle><circle cx="9" cy="19" r="1"></circle><circle cx="15" cy="12" r="1"></circle><circle cx="15" cy="5" r="1"></circle><circle cx="15" cy="19" r="1"></circle></svg>';
+  const SVG_CHEVRON = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>';
+  const SVG_LOCK = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>';
+  const SVG_SORT = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 16-4 4-4-4"></path><path d="M17 20V4"></path><path d="m3 8 4-4 4 4"></path><path d="M7 4v16"></path></svg>';
+  const SVG_PLUS = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>';
+  const SVG_MORE = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg>';
+
   let contextTarget = null;
   let draggingFolderId = null;
   let draggingPageId = null;
+  let filterQuery = '';
+  let pendingFolderChildren = new Map();
+  let lastRenderMetrics = { pagesCount: 0, foldersCount: 0, lazyCollapsedCount: 0 };
+
+  function escapeHtml(str) {
+    return String(str || '').replace(HTML_ESCAPE_RE, ch => HTML_ESCAPE_MAP[ch]);
+  }
 
   function clearFolderDragIndicators() {
-    document.querySelectorAll('.folder-item').forEach(el => {
+    document.querySelectorAll('.folder-item.drag-folder-before, .folder-item.drag-folder-after').forEach(el => {
       el.classList.remove('drag-folder-before', 'drag-folder-after');
     });
   }
 
   function clearPageDragIndicators() {
-    document.querySelectorAll('.page-item').forEach(el => {
+    document.querySelectorAll('.page-item.drag-page-before, .page-item.drag-page-after').forEach(el => {
       el.classList.remove('drag-page-before', 'drag-page-after');
     });
+  }
+
+  function insertTopRecent(topList, page, limit = 5) {
+    const ts = page.updatedAt || 0;
+    if (topList.length === limit && ts <= (topList[limit - 1].updatedAt || 0)) return;
+    let insertAt = topList.length;
+    for (let i = 0; i < topList.length; i++) {
+      if (ts > (topList[i].updatedAt || 0)) {
+        insertAt = i;
+        break;
+      }
+    }
+    topList.splice(insertAt, 0, page);
+    if (topList.length > limit) topList.pop();
+  }
+
+  function matchesPageFilter(page, queryLower) {
+    if (!queryLower) return true;
+    if ((page.title || 'Untitled').toLowerCase().includes(queryLower)) return true;
+    if (Array.isArray(page.tags)) {
+      return page.tags.some(t => String(t).toLowerCase().includes(queryLower));
+    }
+    return false;
+  }
+
+  function buildFolderBranchData(folder, pagesByFolder, foldersByParent, wm, wsSort, queryLower) {
+    const isLocked = Boolean(wm && wm.isFolderLockedNow(folder.id));
+    const fSort = folder.sortMode || wsSort || 'manual';
+    const rawPages = pagesByFolder.get(folder.id) || [];
+    const subFoldersRaw = foldersByParent.get(folder.id) || [];
+
+    if (!queryLower) {
+      const sortedPages = wm ? wm.sortPages(rawPages, fSort) : rawPages;
+      return {
+        folder,
+        isLocked,
+        fSort,
+        pages: sortedPages,
+        subBranches: subFoldersRaw.map(sf => buildFolderBranchData(sf, pagesByFolder, foldersByParent, wm, wsSort, '')),
+      };
+    }
+
+    if (isLocked) {
+      const nameMatch = (folder.name || '').toLowerCase().includes(queryLower);
+      return nameMatch ? { folder, isLocked: true, fSort, pages: [], subBranches: [] } : null;
+    }
+
+    const folderNameMatch = (folder.name || '').toLowerCase().includes(queryLower);
+    const matchingPages = folderNameMatch ? rawPages : rawPages.filter(p => matchesPageFilter(p, queryLower));
+    const matchingSubs = [];
+    subFoldersRaw.forEach(sf => {
+      const branch = buildFolderBranchData(sf, pagesByFolder, foldersByParent, wm, wsSort, queryLower);
+      if (branch) matchingSubs.push(branch);
+    });
+
+    if (!folderNameMatch && matchingPages.length === 0 && matchingSubs.length === 0) {
+      return null;
+    }
+    const sortedPages = wm ? wm.sortPages(matchingPages, fSort) : matchingPages;
+    return {
+      folder,
+      isLocked: false,
+      fSort,
+      pages: sortedPages,
+      subBranches: matchingSubs,
+    };
+  }
+
+  function hydrateFolderChildren(wrapper, branch) {
+    if (!wrapper || !branch || branch.isLocked) return;
+    const subUl = wrapper.querySelector('.folder-subfolders');
+    const pagesUl = wrapper.querySelector('.folder-pages');
+
+    if (subUl && branch.subBranches.length > 0 && subUl.children.length === 0) {
+      const subFrag = document.createDocumentFragment();
+      branch.subBranches.forEach(subBranch => {
+        subFrag.appendChild(createFolderItemFromBranch(subBranch, Boolean(filterQuery)));
+      });
+      subUl.appendChild(subFrag);
+    }
+
+    if (pagesUl && branch.pages.length > 0 && pagesUl.children.length === 0) {
+      const pageFrag = document.createDocumentFragment();
+      branch.pages.forEach(page => {
+        const li = createPageItem(page, false);
+        li.classList.add('folder-child');
+        pageFrag.appendChild(li);
+      });
+      pagesUl.appendChild(pageFrag);
+    }
   }
 
   // ── Render full sidebar ────────────────────────────────────
@@ -31,59 +144,97 @@ const SidebarModule = (() => {
     const recentLabel   = document.getElementById('recent-section-label');
     const archivedList  = document.getElementById('archived-list');
     const archivedLabel = document.getElementById('archived-section-label');
+    if (!list) return;
 
-    const pages   = App.state.pages || [];
-    const folders = App.state.folders || [];
-    const wm      = window.WorkspaceModule;
-    const wsSort  = (App.state.settings && App.state.settings.workspaceSort) || 'manual';
+    const pages      = App.state.pages || [];
+    const folders    = App.state.folders || [];
+    const wm         = window.WorkspaceModule;
+    const wsSort     = (App.state.settings && App.state.settings.workspaceSort) || 'manual';
+    const queryLower = filterQuery.trim().toLowerCase();
 
-    list.innerHTML   = '';
-    bmList.innerHTML = '';
+    pendingFolderChildren = new Map();
+    lastRenderMetrics = { pagesCount: pages.length, foldersCount: folders.length, lazyCollapsedCount: 0 };
+
+    list.innerHTML = '';
+    if (bmList) bmList.innerHTML = '';
     if (recentList) recentList.innerHTML = '';
     if (archivedList) archivedList.innerHTML = '';
 
-    const isPageHiddenByLock = (p) => Boolean(p.folderId && wm && wm.isFolderLockedNow(p.folderId));
+    // Single-pass index of folders and pages (O(F + N))
+    const activeFolders = [];
+    const archivedFolders = [];
+    const activeFolderIdSet = new Set();
+    const allFolderIdSet = new Set();
+    const pagesByFolder = new Map();
+    const foldersByParent = new Map();
 
-    // Render Recent section (top 5 recently edited unlocked pages)
+    for (let i = 0; i < folders.length; i++) {
+      const f = folders[i];
+      allFolderIdSet.add(f.id);
+      pagesByFolder.set(f.id, []);
+      if (f.archived) {
+        archivedFolders.push(f);
+      } else {
+        activeFolders.push(f);
+        activeFolderIdSet.add(f.id);
+        const pid = f.parentId || null;
+        if (!foldersByParent.has(pid)) foldersByParent.set(pid, []);
+        foldersByParent.get(pid).push(f);
+      }
+    }
+
+    const ungrouped = [];
+    const bookmarked = [];
+    const recentPages = [];
+    const lockedFolderCache = new Map();
+    const isFolderLocked = (fid) => {
+      if (!fid || !wm) return false;
+      if (!lockedFolderCache.has(fid)) {
+        lockedFolderCache.set(fid, Boolean(wm.isFolderLockedNow(fid)));
+      }
+      return lockedFolderCache.get(fid);
+    };
+
+    for (let i = 0; i < pages.length; i++) {
+      const page = pages[i];
+      const locked = isFolderLocked(page.folderId);
+      if (!locked && !queryLower) {
+        insertTopRecent(recentPages, page, 5);
+        if (page.bookmarked) bookmarked.push(page);
+      }
+
+      if (page.folderId && allFolderIdSet.has(page.folderId)) {
+        pagesByFolder.get(page.folderId).push(page);
+      } else if (!queryLower || matchesPageFilter(page, queryLower)) {
+        ungrouped.push(page);
+      }
+    }
+
+    // Recent section (hidden while filtering so filtered workspace tree is front and center)
     if (recentList && recentLabel) {
-      const recentPages = [...pages]
-        .filter(p => !isPageHiddenByLock(p))
-        .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
-        .slice(0, 5);
-      if (recentPages.length > 0) {
+      if (!queryLower && recentPages.length > 0) {
         recentLabel.style.display = 'flex';
-        recentPages.forEach(page => recentList.appendChild(createPageItem(page, true)));
+        const recentFrag = document.createDocumentFragment();
+        recentPages.forEach(page => recentFrag.appendChild(createPageItem(page, true)));
+        recentList.appendChild(recentFrag);
       } else {
         recentLabel.style.display = 'none';
       }
     }
 
-    // Render bookmarks section
-    const bookmarked = pages.filter(p => p.bookmarked && !isPageHiddenByLock(p));
-    if (bookmarked.length > 0) {
-      bmLabel.style.display = 'flex';
-      bookmarked.forEach(page => bmList.appendChild(createPageItem(page, true)));
-    } else {
-      bmLabel.style.display = 'none';
+    // Bookmarks section
+    if (bmList && bmLabel) {
+      if (!queryLower && bookmarked.length > 0) {
+        bmLabel.style.display = 'flex';
+        const bmFrag = document.createDocumentFragment();
+        bookmarked.forEach(page => bmFrag.appendChild(createPageItem(page, true)));
+        bmList.appendChild(bmFrag);
+      } else {
+        bmLabel.style.display = 'none';
+      }
     }
 
-    // Group pages by folderId
-    const folderIds = new Set(folders.map(f => f.id));
-    const pagesByFolder = {};
-    folders.forEach(f => { pagesByFolder[f.id] = []; });
-    const ungrouped = [];
-
-    pages.forEach(page => {
-      if (page.folderId && folderIds.has(page.folderId)) {
-        pagesByFolder[page.folderId].push(page);
-      } else {
-        ungrouped.push(page);
-      }
-    });
-
-    const activeFolders   = folders.filter(f => !f.archived);
-    const archivedFolders = folders.filter(f => f.archived);
-
+    // Main workspace folders + ungrouped pages
     if (pages.length === 0 && activeFolders.length === 0) {
       const empty = document.createElement('li');
       empty.className = 'nav-section-label';
@@ -94,39 +245,52 @@ const SidebarModule = (() => {
       empty.textContent = 'No pages yet. Create one!';
       list.appendChild(empty);
     } else {
-      const renderFolderTree = (parentId, targetUl, pool) => {
-        pool
-          .filter(f => (f.parentId || null) === parentId)
-          .forEach(f => {
-            const fSort = f.sortMode || wsSort || 'manual';
-            const fPages = wm ? wm.sortPages(pagesByFolder[f.id] || [], fSort) : (pagesByFolder[f.id] || []);
-            const folderEl = createFolderItem(f, fPages, pool, renderFolderTree);
-            targetUl.appendChild(folderEl);
-          });
-      };
+      const mainFrag = document.createDocumentFragment();
+      let renderedBranchCount = 0;
 
-      const activePoolIds = new Set(activeFolders.map(f => f.id));
-      activeFolders
-        .filter(f => !f.parentId || !activePoolIds.has(f.parentId))
-        .forEach(f => {
-          const fSort = f.sortMode || wsSort || 'manual';
-          const fPages = wm ? wm.sortPages(pagesByFolder[f.id] || [], fSort) : (pagesByFolder[f.id] || []);
-          list.appendChild(createFolderItem(f, fPages, activeFolders, renderFolderTree));
-        });
+      const rootFolders = activeFolders.filter(f => !f.parentId || !activeFolderIdSet.has(f.parentId));
+      rootFolders.forEach(f => {
+        const branch = buildFolderBranchData(f, pagesByFolder, foldersByParent, wm, wsSort, queryLower);
+        if (branch) {
+          renderedBranchCount++;
+          mainFrag.appendChild(createFolderItemFromBranch(branch, Boolean(queryLower)));
+        }
+      });
 
       const sortedUngrouped = wm ? wm.sortPages(ungrouped, wsSort) : ungrouped;
-      sortedUngrouped.forEach(page => list.appendChild(createPageItem(page, false)));
+      sortedUngrouped.forEach(page => mainFrag.appendChild(createPageItem(page, false)));
+
+      if (queryLower && renderedBranchCount === 0 && sortedUngrouped.length === 0) {
+        const noMatch = document.createElement('li');
+        noMatch.className = 'nav-section-label';
+        Object.assign(noMatch.style, {
+          fontWeight: '400', color: 'var(--text-muted)',
+          textTransform: 'none', letterSpacing: 'normal',
+        });
+        noMatch.textContent = 'No matching pages or folders';
+        mainFrag.appendChild(noMatch);
+      }
+
+      list.appendChild(mainFrag);
     }
 
     // Archived folders section
     if (archivedList && archivedLabel) {
-      if (archivedFolders.length > 0) {
+      if (!queryLower && archivedFolders.length > 0) {
         archivedLabel.classList.remove('hidden');
         archivedList.classList.remove('hidden');
+        const archFrag = document.createDocumentFragment();
         archivedFolders.forEach(f => {
-          const fPages = pagesByFolder[f.id] || [];
-          archivedList.appendChild(createFolderItem(f, fPages, [], null));
+          const branch = {
+            folder: f,
+            isLocked: isFolderLocked(f.id),
+            fSort: f.sortMode || wsSort || 'manual',
+            pages: pagesByFolder.get(f.id) || [],
+            subBranches: [],
+          };
+          archFrag.appendChild(createFolderItemFromBranch(branch, false));
         });
+        archivedList.appendChild(archFrag);
       } else {
         archivedLabel.classList.add('hidden');
         archivedList.classList.add('hidden');
@@ -134,291 +298,86 @@ const SidebarModule = (() => {
     }
 
     setActive(App.state.activePage);
-    App.refreshIcons();
   }
 
-  function initRootDropZone(listEl) {
-    listEl.addEventListener('dragover', (e) => {
-      if (e.dataTransfer.types.includes('text/sidebar-page-id')) {
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'move';
-      } else if (e.dataTransfer.types.includes('text/sidebar-folder-id')) {
-        if (!e.target.closest('.folder-item')) {
-          e.preventDefault();
-          e.dataTransfer.dropEffect = 'move';
-          clearFolderDragIndicators();
-          const folderItems = listEl.querySelectorAll('.folder-item');
-          const lastFolder = folderItems[folderItems.length - 1];
-          if (lastFolder && lastFolder.dataset.folderId !== draggingFolderId) {
-            lastFolder.classList.add('drag-folder-after');
-          }
-        }
-      }
-    });
-
-    listEl.addEventListener('drop', (e) => {
-      if (e.dataTransfer.types.includes('text/sidebar-folder-id')) {
-        if (e.target.closest('.folder-item')) return;
-        const sourceFolderId = e.dataTransfer.getData('text/sidebar-folder-id') || draggingFolderId;
-        clearFolderDragIndicators();
-        if (sourceFolderId) {
-          e.preventDefault();
-          App.reorderFolders(sourceFolderId, null, 'end');
-        }
-        return;
-      }
-
-      if (e.target.closest('.folder-header') || e.target.closest('.folder-pages')) return;
-      const pageId = e.dataTransfer.getData('text/sidebar-page-id');
-      if (pageId) {
-        e.preventDefault();
-        App.movePageToFolder(pageId, null);
-      }
-    });
-  }
-
-  // ── Build a folder list item ────────────────────────────────
-  function createFolderItem(folderObj, pages, folderPool = [], renderSubTree = null) {
+  function createFolderItemFromBranch(branch, forceExpand = false) {
+    const folderObj  = branch.folder;
     const folderId   = folderObj.id;
     const folderName = folderObj.name;
     const folderIcon = folderObj.icon || '📁';
-    const wm         = window.WorkspaceModule;
-    const isLocked   = Boolean(wm && wm.isFolderLockedNow(folderId));
+    const isLocked   = branch.isLocked;
+    const folderSort = folderObj.sortMode || 'manual';
+    const sortLabel  = window.SortUtils ? window.SortUtils.getSortLabel(folderSort) : folderSort;
 
     const wrapper = document.createElement('li');
     wrapper.className = 'folder-item';
     wrapper.dataset.folderId = folderId;
 
-    const collapsed = isLocked || (App.state.collapsedFolders && App.state.collapsedFolders.has(folderId));
-
-    const folderSort = folderObj.sortMode || 'manual';
-    const sortLabel  = window.SortUtils ? window.SortUtils.getSortLabel(folderSort) : folderSort;
+    const isCollapsedSetting = App.state.collapsedFolders && App.state.collapsedFolders.has(folderId);
+    const collapsed = isLocked || (!forceExpand && isCollapsedSetting);
+    const pageCount = branch.pages.length;
 
     wrapper.innerHTML = `
-      <div class="folder-header" data-folder-id="${folderId}">
-        <span class="folder-drag-grip" title="Drag to reorder folder">
-          <i data-lucide="grip-vertical"></i>
-        </span>
-        <span class="folder-chevron ${collapsed ? 'collapsed' : ''}">
-          <i data-lucide="chevron-down"></i>
-        </span>
+      <div class="folder-header" data-folder-id="${escapeHtml(folderId)}" draggable="true">
+        <span class="folder-drag-grip" title="Drag to reorder folder">${SVG_GRIP}</span>
+        <span class="folder-chevron ${collapsed ? 'collapsed' : ''}">${SVG_CHEVRON}</span>
         ${folderObj.color ? `<span class="folder-color-dot" style="background:${escapeHtml(folderObj.color)}"></span>` : ''}
         <span class="folder-icon" title="Click to change folder icon">${escapeHtml(folderIcon)}</span>
         <span class="folder-name">${escapeHtml(folderName)}</span>
-        ${isLocked ? '<span class="folder-lock-badge" title="Locked notebook"><i data-lucide="lock"></i></span>' : ''}
-        ${folderSort !== 'manual' ? `<span class="folder-sort-pill" title="Folder sort: ${sortLabel} (click to cycle)">${sortLabel}</span>` : ''}
+        ${isLocked ? `<span class="folder-lock-badge" title="Locked notebook">${SVG_LOCK}</span>` : ''}
+        ${folderSort !== 'manual' ? `<span class="folder-sort-pill" title="Folder sort: ${escapeHtml(sortLabel)} (click to cycle)">${escapeHtml(sortLabel)}</span>` : ''}
+        ${!isLocked && pageCount > 0 ? `<span class="folder-count-pill">${pageCount}</span>` : ''}
         <div class="folder-header-actions">
-          <button class="folder-sort-btn ${folderSort !== 'manual' ? 'sort-active' : ''}" data-folder-id="${folderId}" title="Sort folder pages (${sortLabel})">
-            <i data-lucide="arrow-up-down"></i>
-          </button>
-          <button class="folder-add-page-btn" data-folder-id="${folderId}" title="New page in folder">
-            <i data-lucide="plus"></i>
-          </button>
-          <button class="folder-menu-btn" data-folder-id="${folderId}" title="Folder options">
-            <i data-lucide="more-horizontal"></i>
-          </button>
+          <button type="button" class="folder-sort-btn ${folderSort !== 'manual' ? 'sort-active' : ''}" data-folder-id="${escapeHtml(folderId)}" title="Sort folder pages (${escapeHtml(sortLabel)})">${SVG_SORT}</button>
+          <button type="button" class="folder-add-page-btn" data-folder-id="${escapeHtml(folderId)}" title="New page in folder">${SVG_PLUS}</button>
+          <button type="button" class="folder-menu-btn" data-folder-id="${escapeHtml(folderId)}" title="Folder options">${SVG_MORE}</button>
         </div>
       </div>
-      <ul class="folder-subfolders ${collapsed ? 'hidden' : ''}"></ul>
+      <ul class="folder-subfolders ${collapsed || branch.subBranches.length === 0 ? 'hidden' : ''}"></ul>
       <ul class="folder-pages ${collapsed ? 'hidden' : ''}"></ul>
     `;
 
-    const folderHeader = wrapper.querySelector('.folder-header');
-    folderHeader.draggable = true;
+    pendingFolderChildren.set(folderId, branch);
 
-    // Folder drag-and-drop source
-    folderHeader.addEventListener('dragstart', (e) => {
-      const nameEl = folderHeader.querySelector('.folder-name');
-      if (
-        (nameEl && nameEl.contentEditable === 'true') ||
-        e.target.closest('.folder-sort-btn') ||
-        e.target.closest('.folder-sort-pill') ||
-        e.target.closest('.folder-add-page-btn') ||
-        e.target.closest('.folder-menu-btn')
-      ) {
-        e.preventDefault();
-        return;
-      }
-      draggingFolderId = folderId;
-      e.dataTransfer.setData('text/sidebar-folder-id', folderId);
-      e.dataTransfer.setData('text/plain', folderId);
-      e.dataTransfer.effectAllowed = 'move';
-      wrapper.classList.add('dragging-folder');
-    });
-
-    folderHeader.addEventListener('dragend', () => {
-      draggingFolderId = null;
-      wrapper.classList.remove('dragging-folder');
-      clearFolderDragIndicators();
-      document.querySelectorAll('.drag-target-folder').forEach(el => el.classList.remove('drag-target-folder'));
-    });
-
-    // Click icon to pick folder icon
-    wrapper.querySelector('.folder-icon').addEventListener('click', (e) => {
-      e.stopPropagation();
-      App.openEmojiPicker(e.currentTarget, (emoji) => {
-        App.updateFolderIcon(folderId, emoji);
-      });
-    });
-
-    // Double-click folder name to rename inline
-    wrapper.querySelector('.folder-name').addEventListener('dblclick', (e) => {
-      e.stopPropagation();
-      startFolderRename(folderId);
-    });
-
-    // Toggle collapse (or unlock if locked)
-    folderHeader.addEventListener('click', async (e) => {
-      if (
-        e.target.closest('.folder-sort-btn') ||
-        e.target.closest('.folder-sort-pill') ||
-        e.target.closest('.folder-add-page-btn') ||
-        e.target.closest('.folder-menu-btn') ||
-        e.target.closest('.folder-icon')
-      ) return;
-      if (folderHeader.querySelector('.folder-name').contentEditable === 'true') return;
-      if (isLocked && wm) {
-        const ok = await wm.unlockFolderPrompt(folderId);
-        if (!ok) return;
-        if (App.state.collapsedFolders) App.state.collapsedFolders.delete(folderId);
-        render();
-        return;
-      }
-      toggleFolder(folderId, wrapper);
-    });
-
-    const cycleThisFolderSort = (e) => {
-      e.stopPropagation();
-      const folder = App.state.folders.find(f => f.id === folderId);
-      if (!folder || !window.SortUtils) return;
-      const nextMode = window.SortUtils.getNextSortMode(folder.sortMode || 'manual');
-      setFolderSortMode(folderId, nextMode);
-    };
-
-    const sortBtn = wrapper.querySelector('.folder-sort-btn');
-    if (sortBtn) sortBtn.addEventListener('click', cycleThisFolderSort);
-    const sortPill = wrapper.querySelector('.folder-sort-pill');
-    if (sortPill) sortPill.addEventListener('click', cycleThisFolderSort);
-
-    // Add page inside folder button
-    wrapper.querySelector('.folder-add-page-btn').addEventListener('click', (e) => {
-      e.stopPropagation();
-      App.createPageInFolder(folderId);
-    });
-
-    // Folder options menu button
-    wrapper.querySelector('.folder-menu-btn').addEventListener('click', (e) => {
-      e.stopPropagation();
-      showFolderContextMenu(e, folderId, folderName);
-    });
-
-    // Folder context menu on right-click
-    folderHeader.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      showFolderContextMenu(e, folderId, folderName);
-    });
-
-    // Drag & Drop target for reordering folders on wrapper
-    wrapper.addEventListener('dragover', (e) => {
-      if (!e.dataTransfer.types.includes('text/sidebar-folder-id')) return;
-      if (draggingFolderId === folderId) return;
-      e.preventDefault();
-      e.stopPropagation();
-      e.dataTransfer.dropEffect = 'move';
-
-      const rect = wrapper.getBoundingClientRect();
-      const isAfter = e.clientY > rect.top + rect.height / 2;
-      clearFolderDragIndicators();
-      wrapper.classList.add(isAfter ? 'drag-folder-after' : 'drag-folder-before');
-    });
-
-    wrapper.addEventListener('dragleave', (e) => {
-      if (!wrapper.contains(e.relatedTarget)) {
-        wrapper.classList.remove('drag-folder-before', 'drag-folder-after');
-      }
-    });
-
-    wrapper.addEventListener('drop', (e) => {
-      if (!e.dataTransfer.types.includes('text/sidebar-folder-id')) return;
-      e.preventDefault();
-      e.stopPropagation();
-
-      const rect = wrapper.getBoundingClientRect();
-      const position = e.clientY > rect.top + rect.height / 2 ? 'after' : 'before';
-      const sourceFolderId = e.dataTransfer.getData('text/sidebar-folder-id') || draggingFolderId;
-
-      clearFolderDragIndicators();
-      if (sourceFolderId && sourceFolderId !== folderId) {
-        App.reorderFolders(sourceFolderId, folderId, position);
-      }
-    });
-
-    // Drag & Drop target for Pages into Folders
-    folderHeader.addEventListener('dragover', (e) => {
-      if (!e.dataTransfer.types.includes('text/sidebar-page-id')) return;
-      e.preventDefault();
-      e.dataTransfer.dropEffect = 'move';
-      folderHeader.classList.add('drag-target-folder');
-    });
-
-    folderHeader.addEventListener('dragleave', (e) => {
-      if (!folderHeader.contains(e.relatedTarget)) {
-        folderHeader.classList.remove('drag-target-folder');
-      }
-    });
-
-    folderHeader.addEventListener('drop', (e) => {
-      if (!e.dataTransfer.types.includes('text/sidebar-page-id')) return;
-      e.preventDefault();
-      folderHeader.classList.remove('drag-target-folder');
-      const pageId = e.dataTransfer.getData('text/sidebar-page-id');
-      if (pageId) {
-        App.movePageToFolder(pageId, folderId);
-      }
-    });
-
-    const pagesList = wrapper.querySelector('.folder-pages');
-
-    pagesList.addEventListener('dragover', (e) => {
-      if (e.dataTransfer.types.includes('text/sidebar-page-id')) {
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'move';
-        folderHeader.classList.add('drag-target-folder');
-      }
-    });
-
-    pagesList.addEventListener('dragleave', (e) => {
-      if (!wrapper.contains(e.relatedTarget)) {
-        folderHeader.classList.remove('drag-target-folder');
-      }
-    });
-
-    pagesList.addEventListener('drop', (e) => {
-      if (!e.dataTransfer.types.includes('text/sidebar-page-id')) return;
-      e.preventDefault();
-      folderHeader.classList.remove('drag-target-folder');
-      const pageId = e.dataTransfer.getData('text/sidebar-page-id');
-      if (pageId) {
-        App.movePageToFolder(pageId, folderId);
-      }
-    });
-
-    const subUl = wrapper.querySelector('.folder-subfolders');
-    if (!isLocked && subUl && renderSubTree && folderPool.length > 0) {
-      renderSubTree(folderId, subUl, folderPool);
-      if (subUl.children.length === 0) subUl.classList.add('hidden');
-    }
-
-    if (!isLocked) {
-      pages.forEach(page => {
-        const li = createPageItem(page, false);
-        li.classList.add('folder-child');
-        pagesList.appendChild(li);
-      });
+    if (!collapsed) {
+      hydrateFolderChildren(wrapper, branch);
+    } else if (!isLocked && (branch.pages.length > 0 || branch.subBranches.length > 0)) {
+      lastRenderMetrics.lazyCollapsedCount += branch.pages.length + branch.subBranches.length;
     }
 
     return wrapper;
+  }
+
+  function createPageItem(page, isBookmarkPane) {
+    const li = document.createElement('li');
+    li.className = 'page-item';
+    li.dataset.id = page.id;
+    if (isBookmarkPane) li.dataset.pane = 'bookmark';
+    li.draggable = true;
+
+    let tagHtml = '';
+    if (page.tags && page.tags.length > 0) {
+      tagHtml = '<span class="page-item-tags">';
+      const limit = Math.min(2, page.tags.length);
+      for (let i = 0; i < limit; i++) {
+        tagHtml += `<span class="page-tag-pill">${escapeHtml(page.tags[i])}</span>`;
+      }
+      tagHtml += '</span>';
+    }
+
+    const starIcon = page.bookmarked
+      ? '<span class="page-bookmark-star active" title="Remove bookmark">★</span>'
+      : '';
+
+    li.innerHTML = `
+      <span class="page-item-icon" title="Click to change icon">${escapeHtml(page.icon || '📄')}</span>
+      <span class="page-item-title">${escapeHtml(page.title || 'Untitled')}</span>
+      ${tagHtml}
+      ${starIcon}
+      <button type="button" class="page-item-menu" data-id="${escapeHtml(page.id)}" title="More options">${SVG_MORE}</button>
+    `;
+
+    return li;
   }
 
   function toggleFolder(folderId, wrapper) {
@@ -430,16 +389,37 @@ const SidebarModule = (() => {
 
     if (isCollapsed) {
       App.state.collapsedFolders.delete(folderId);
-      chevron.classList.remove('collapsed');
-      pagesList.classList.remove('hidden');
+      const branch = pendingFolderChildren.get(folderId);
+      if (branch) hydrateFolderChildren(wrapper, branch);
+      if (chevron) chevron.classList.remove('collapsed');
+      if (pagesList) pagesList.classList.remove('hidden');
       if (subUl && subUl.children.length > 0) subUl.classList.remove('hidden');
+      setActive(App.state.activePage);
     } else {
       App.state.collapsedFolders.add(folderId);
-      chevron.classList.add('collapsed');
-      pagesList.classList.add('hidden');
+      if (chevron) chevron.classList.add('collapsed');
+      if (pagesList) pagesList.classList.add('hidden');
       if (subUl) subUl.classList.add('hidden');
     }
     if (App.persistCollapsedFolders) App.persistCollapsedFolders();
+  }
+
+  function toggleAllFolders() {
+    const folders = (App.state.folders || []).filter(f => !f.archived);
+    if (folders.length === 0) return;
+    if (!App.state.collapsedFolders) App.state.collapsedFolders = new Set();
+    const wm = window.WorkspaceModule;
+    const unlockable = folders.filter(f => !(wm && wm.isFolderLockedNow(f.id)));
+    if (unlockable.length === 0) return;
+
+    const anyExpanded = unlockable.some(f => !App.state.collapsedFolders.has(f.id));
+    if (anyExpanded) {
+      unlockable.forEach(f => App.state.collapsedFolders.add(f.id));
+    } else {
+      unlockable.forEach(f => App.state.collapsedFolders.delete(f.id));
+    }
+    if (App.persistCollapsedFolders) App.persistCollapsedFolders();
+    render();
   }
 
   function setFolderSortMode(folderId, mode) {
@@ -455,7 +435,7 @@ const SidebarModule = (() => {
     AppUtils.showToast(`"${folder.name}" sorted by ${label}`);
   }
 
-  function showFolderContextMenu(e, folderId, folderName) {
+  function showFolderContextMenu(e, folderId) {
     const menu = document.getElementById('folder-context-menu');
     if (!menu) return;
     menu.dataset.folderId = folderId;
@@ -474,144 +454,17 @@ const SidebarModule = (() => {
     App.refreshIcons();
   }
 
-  // ── Build a single page list item ─────────────────────────
-  function createPageItem(page, isBookmarkPane) {
-    const li = document.createElement('li');
-    li.className = 'page-item';
-    li.dataset.id = page.id;
-    if (isBookmarkPane) li.dataset.pane = 'bookmark';
-
-    li.draggable = true;
-
-    li.addEventListener('dragstart', (e) => {
-      e.stopPropagation();
-      draggingPageId = page.id;
-      e.dataTransfer.setData('text/sidebar-page-id', page.id);
-      e.dataTransfer.setData('text/plain', page.id);
-      e.dataTransfer.effectAllowed = 'move';
-      li.classList.add('dragging-page');
-    });
-
-    li.addEventListener('dragend', () => {
-      draggingPageId = null;
-      li.classList.remove('dragging-page');
-      clearPageDragIndicators();
-      document.querySelectorAll('.drag-target-folder').forEach(el => el.classList.remove('drag-target-folder'));
-    });
-
-    if (!isBookmarkPane) {
-      li.addEventListener('dragover', (e) => {
-        if (!e.dataTransfer.types.includes('text/sidebar-page-id')) return;
-        if (draggingPageId === page.id) return;
-        e.preventDefault();
-        e.stopPropagation();
-        e.dataTransfer.dropEffect = 'move';
-        const rect = li.getBoundingClientRect();
-        const isAfter = e.clientY > rect.top + rect.height / 2;
-        clearPageDragIndicators();
-        li.classList.add(isAfter ? 'drag-page-after' : 'drag-page-before');
-      });
-
-      li.addEventListener('dragleave', (e) => {
-        if (!li.contains(e.relatedTarget)) {
-          li.classList.remove('drag-page-before', 'drag-page-after');
-        }
-      });
-
-      li.addEventListener('drop', (e) => {
-        if (!e.dataTransfer.types.includes('text/sidebar-page-id')) return;
-        e.preventDefault();
-        e.stopPropagation();
-        const rect = li.getBoundingClientRect();
-        const position = e.clientY > rect.top + rect.height / 2 ? 'after' : 'before';
-        const sourcePageId = e.dataTransfer.getData('text/sidebar-page-id') || draggingPageId;
-        clearPageDragIndicators();
-        document.querySelectorAll('.drag-target-folder').forEach(el => el.classList.remove('drag-target-folder'));
-        if (sourcePageId && sourcePageId !== page.id && App.reorderPage) {
-          App.reorderPage(sourcePageId, page.id, position);
-        }
-      });
-    }
-
-    let tagHtml = '';
-    if (page.tags && page.tags.length > 0) {
-      tagHtml = `<span class="page-item-tags">`;
-      page.tags.slice(0, 2).forEach(tag => {
-        tagHtml += `<span class="page-tag-pill">${escapeHtml(tag)}</span>`;
-      });
-      tagHtml += `</span>`;
-    }
-
-    const starIcon = page.bookmarked
-      ? `<span class="page-bookmark-star active" title="Remove bookmark">★</span>`
-      : '';
-
-    li.innerHTML = `
-      <span class="page-item-icon" title="Click to change icon">${escapeHtml(page.icon || '📄')}</span>
-      <span class="page-item-title">${escapeHtml(page.title || 'Untitled')}</span>
-      ${tagHtml}
-      ${starIcon}
-      <button class="page-item-menu" data-id="${page.id}" title="More options">
-        <i data-lucide="more-horizontal"></i>
-      </button>
-    `;
-
-    // Click icon directly on page item to pick new icon
-    li.querySelector('.page-item-icon').addEventListener('click', (e) => {
-      e.stopPropagation();
-      App.openEmojiPicker(e.currentTarget, (emoji) => {
-        App.updatePage(page.id, { icon: emoji });
-        if (App.state.activePage === page.id) {
-          const display = document.getElementById('page-icon-display');
-          if (display) display.textContent = emoji;
-        }
-        render();
-      });
-    });
-
-    li.querySelectorAll('.page-tag-pill').forEach(pill => {
-      pill.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (window.WorkspaceModule) {
-          window.WorkspaceModule.openSmartView('tag', pill.textContent);
-        }
-      });
-    });
-
-    li.addEventListener('click', (e) => {
-      if (e.target.closest('.page-item-menu')) return;
-      if (e.target.closest('.page-bookmark-star')) return;
-      if (e.target.closest('.page-item-icon')) return;
-      if (e.target.closest('.page-tag-pill')) return;
-      if (li.classList.contains('renaming')) return;
-      App.navigateToPage(page.id);
-    });
-
-    const star = li.querySelector('.page-bookmark-star');
-    if (star) {
-      star.addEventListener('click', (e) => {
-        e.stopPropagation();
-        App.toggleBookmark(page.id);
-      });
-    }
-
-    li.querySelector('.page-item-menu').addEventListener('click', (e) => {
-      e.stopPropagation();
-      showContextMenu(e, page.id);
-    });
-
-    li.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      showContextMenu(e, page.id);
-    });
-
-    return li;
-  }
-
   function setActive(id) {
-    document.querySelectorAll('.page-item').forEach(item => {
-      item.classList.toggle('active', item.dataset.id === id);
+    const nav = document.getElementById('sidebar-nav');
+    const scope = nav || document;
+    scope.querySelectorAll('.page-item.active').forEach(item => {
+      if (item.dataset.id !== id) item.classList.remove('active');
     });
+    if (id) {
+      scope.querySelectorAll(`.page-item[data-id="${id}"]`).forEach(item => {
+        item.classList.add('active');
+      });
+    }
   }
 
   function updatePageTitle(pageId, newTitle) {
@@ -627,14 +480,15 @@ const SidebarModule = (() => {
   function showContextMenu(e, pageId) {
     contextTarget = pageId;
     const menu = document.getElementById('context-menu');
+    if (!menu) return;
     menu.classList.remove('hidden');
 
     const page = App.getPage(pageId);
     const bmItem = document.getElementById('ctx-bookmark');
-    if (page && page.bookmarked) {
-      bmItem.innerHTML = '<i data-lucide="bookmark-x"></i> Remove Bookmark';
-    } else {
-      bmItem.innerHTML = '<i data-lucide="bookmark"></i> Bookmark';
+    if (bmItem) {
+      bmItem.innerHTML = page && page.bookmarked
+        ? '<i data-lucide="bookmark-x"></i> Remove Bookmark'
+        : '<i data-lucide="bookmark"></i> Bookmark';
     }
 
     const x = Math.min(e.clientX, window.innerWidth  - 220);
@@ -704,8 +558,423 @@ const SidebarModule = (() => {
     });
   }
 
+  function startFolderRename(folderId) {
+    const folderHeader = document.querySelector(`.folder-item[data-folder-id="${folderId}"] .folder-header`);
+    if (!folderHeader || folderHeader.classList.contains('renaming')) return;
+    const nameSpan = folderHeader.querySelector('.folder-name');
+    if (!nameSpan) return;
+
+    const folderObj = (App.state.folders || []).find(f => f.id === folderId);
+    const originalText = (folderObj && folderObj.name) || nameSpan.textContent || 'Folder';
+
+    folderHeader.classList.add('renaming');
+    folderHeader.draggable = false;
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'rename-input folder-rename-input';
+    input.value = originalText;
+    input.placeholder = 'Folder name';
+
+    folderHeader.insertBefore(input, nameSpan.nextSibling);
+    input.focus();
+    input.select();
+
+    let finished = false;
+    const cleanup = () => {
+      folderHeader.classList.remove('renaming');
+      folderHeader.draggable = true;
+      if (input.parentNode) input.remove();
+    };
+
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      const newName = input.value.trim() || originalText || 'Folder';
+      cleanup();
+      nameSpan.textContent = newName;
+      App.renameFolderById(folderId, newName);
+    };
+
+    const cancel = () => {
+      if (finished) return;
+      finished = true;
+      cleanup();
+      nameSpan.textContent = originalText;
+    };
+
+    input.addEventListener('click', (e) => e.stopPropagation());
+    input.addEventListener('mousedown', (e) => e.stopPropagation());
+    input.addEventListener('blur', finish);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); finish(); }
+      else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+    });
+  }
+
+  function initDelegatedNavigationEvents() {
+    const nav = document.getElementById('sidebar-nav');
+    const pagesList = document.getElementById('pages-list');
+    if (!nav) return;
+
+    // Single delegated click handler for all folders and pages
+    nav.addEventListener('click', async (e) => {
+      const target = e.target;
+      if (!target || typeof target.closest !== 'function') return;
+
+      const folderIcon = target.closest('.folder-icon');
+      if (folderIcon) {
+        e.stopPropagation();
+        const folderId = folderIcon.closest('.folder-item')?.dataset.folderId;
+        if (folderId) {
+          App.openEmojiPicker(folderIcon, (emoji) => App.updateFolderIcon(folderId, emoji));
+        }
+        return;
+      }
+
+      const sortTrigger = target.closest('.folder-sort-btn, .folder-sort-pill');
+      if (sortTrigger) {
+        e.stopPropagation();
+        const folderId = sortTrigger.closest('.folder-item')?.dataset.folderId;
+        const folder = (App.state.folders || []).find(f => f.id === folderId);
+        if (folder && window.SortUtils) {
+          setFolderSortMode(folderId, window.SortUtils.getNextSortMode(folder.sortMode || 'manual'));
+        }
+        return;
+      }
+
+      const addBtn = target.closest('.folder-add-page-btn');
+      if (addBtn) {
+        e.stopPropagation();
+        const folderId = addBtn.dataset.folderId || addBtn.closest('.folder-item')?.dataset.folderId;
+        if (folderId) App.createPageInFolder(folderId);
+        return;
+      }
+
+      const folderMenuBtn = target.closest('.folder-menu-btn');
+      if (folderMenuBtn) {
+        e.stopPropagation();
+        const folderId = folderMenuBtn.dataset.folderId || folderMenuBtn.closest('.folder-item')?.dataset.folderId;
+        if (folderId) showFolderContextMenu(e, folderId);
+        return;
+      }
+
+      const folderHeader = target.closest('.folder-header');
+      if (folderHeader) {
+        const nameEl = folderHeader.querySelector('.folder-name');
+        if (nameEl && nameEl.contentEditable === 'true') return;
+        const wrapper = folderHeader.closest('.folder-item');
+        const folderId = wrapper?.dataset.folderId;
+        if (!folderId) return;
+        const wm = window.WorkspaceModule;
+        if (wm && wm.isFolderLockedNow(folderId)) {
+          const ok = await wm.unlockFolderPrompt(folderId);
+          if (!ok) return;
+          if (App.state.collapsedFolders) App.state.collapsedFolders.delete(folderId);
+          render();
+          return;
+        }
+        toggleFolder(folderId, wrapper);
+        return;
+      }
+
+      const pageIcon = target.closest('.page-item-icon');
+      if (pageIcon) {
+        e.stopPropagation();
+        const pageId = pageIcon.closest('.page-item')?.dataset.id;
+        if (pageId) {
+          App.openEmojiPicker(pageIcon, (emoji) => {
+            App.updatePage(pageId, { icon: emoji });
+            if (App.state.activePage === pageId) {
+              const display = document.getElementById('page-icon-display');
+              if (display) display.textContent = emoji;
+            }
+            render();
+          });
+        }
+        return;
+      }
+
+      const tagPill = target.closest('.page-tag-pill');
+      if (tagPill) {
+        e.stopPropagation();
+        if (window.WorkspaceModule) window.WorkspaceModule.openSmartView('tag', tagPill.textContent);
+        return;
+      }
+
+      const star = target.closest('.page-bookmark-star');
+      if (star) {
+        e.stopPropagation();
+        const pageId = star.closest('.page-item')?.dataset.id;
+        if (pageId) App.toggleBookmark(pageId);
+        return;
+      }
+
+      const pageMenuBtn = target.closest('.page-item-menu');
+      if (pageMenuBtn) {
+        e.stopPropagation();
+        const pageId = pageMenuBtn.dataset.id || pageMenuBtn.closest('.page-item')?.dataset.id;
+        if (pageId) showContextMenu(e, pageId);
+        return;
+      }
+
+      const pageItem = target.closest('.page-item');
+      if (pageItem && !pageItem.classList.contains('renaming')) {
+        const pageId = pageItem.dataset.id;
+        if (pageId) App.navigateToPage(pageId);
+      }
+    });
+
+    nav.addEventListener('dblclick', (e) => {
+      const folderName = e.target?.closest?.('.folder-name');
+      if (folderName) {
+        e.stopPropagation();
+        const folderId = folderName.closest('.folder-item')?.dataset.folderId;
+        if (folderId) startFolderRename(folderId);
+      }
+    });
+
+    nav.addEventListener('contextmenu', (e) => {
+      const folderHeader = e.target?.closest?.('.folder-header');
+      if (folderHeader) {
+        e.preventDefault();
+        e.stopPropagation();
+        const folderId = folderHeader.closest('.folder-item')?.dataset.folderId;
+        if (folderId) showFolderContextMenu(e, folderId);
+        return;
+      }
+      const pageItem = e.target?.closest?.('.page-item');
+      if (pageItem) {
+        e.preventDefault();
+        const pageId = pageItem.dataset.id;
+        if (pageId) showContextMenu(e, pageId);
+      }
+    });
+
+    // Delegated drag-and-drop for pages & folders
+    nav.addEventListener('dragstart', (e) => {
+      const target = e.target;
+      if (!target || typeof target.closest !== 'function') return;
+
+      const folderHeader = target.closest('.folder-header');
+      if (folderHeader) {
+        const nameEl = folderHeader.querySelector('.folder-name');
+        if (
+          (nameEl && nameEl.contentEditable === 'true') ||
+          target.closest('.folder-sort-btn, .folder-sort-pill, .folder-add-page-btn, .folder-menu-btn')
+        ) {
+          e.preventDefault();
+          return;
+        }
+        const wrapper = folderHeader.closest('.folder-item');
+        const folderId = wrapper?.dataset.folderId;
+        if (!folderId) return;
+        draggingFolderId = folderId;
+        e.dataTransfer.setData('text/sidebar-folder-id', folderId);
+        e.dataTransfer.setData('text/plain', folderId);
+        e.dataTransfer.effectAllowed = 'move';
+        wrapper.classList.add('dragging-folder');
+        return;
+      }
+
+      const pageItem = target.closest('.page-item');
+      if (pageItem) {
+        e.stopPropagation();
+        const pageId = pageItem.dataset.id;
+        if (!pageId) return;
+        draggingPageId = pageId;
+        e.dataTransfer.setData('text/sidebar-page-id', pageId);
+        e.dataTransfer.setData('text/plain', pageId);
+        e.dataTransfer.effectAllowed = 'move';
+        pageItem.classList.add('dragging-page');
+      }
+    });
+
+    nav.addEventListener('dragend', () => {
+      draggingFolderId = null;
+      draggingPageId = null;
+      nav.querySelectorAll('.dragging-folder').forEach(el => el.classList.remove('dragging-folder'));
+      nav.querySelectorAll('.dragging-page').forEach(el => el.classList.remove('dragging-page'));
+      clearFolderDragIndicators();
+      clearPageDragIndicators();
+      nav.querySelectorAll('.drag-target-folder').forEach(el => el.classList.remove('drag-target-folder'));
+    });
+
+    nav.addEventListener('dragover', (e) => {
+      if (!e.dataTransfer) return;
+      const types = Array.from(e.dataTransfer.types);
+      const isPageDrag = types.includes('text/sidebar-page-id');
+      const isFolderDrag = types.includes('text/sidebar-folder-id');
+      if (!isPageDrag && !isFolderDrag) return;
+
+      const target = e.target;
+      if (isFolderDrag) {
+        const folderItem = target?.closest?.('.folder-item');
+        if (folderItem) {
+          const targetFolderId = folderItem.dataset.folderId;
+          if (draggingFolderId === targetFolderId) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          const rect = folderItem.getBoundingClientRect();
+          const isAfter = e.clientY > rect.top + rect.height / 2;
+          clearFolderDragIndicators();
+          folderItem.classList.add(isAfter ? 'drag-folder-after' : 'drag-folder-before');
+        } else if (pagesList && pagesList.contains(target)) {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          clearFolderDragIndicators();
+          const folderItems = pagesList.querySelectorAll('.folder-item');
+          const lastFolder = folderItems[folderItems.length - 1];
+          if (lastFolder && lastFolder.dataset.folderId !== draggingFolderId) {
+            lastFolder.classList.add('drag-folder-after');
+          }
+        }
+        return;
+      }
+
+      // Page drag
+      const pageItem = target?.closest?.('.page-item');
+      if (pageItem && pageItem.dataset.pane !== 'bookmark' && draggingPageId !== pageItem.dataset.id) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        const rect = pageItem.getBoundingClientRect();
+        const isAfter = e.clientY > rect.top + rect.height / 2;
+        clearPageDragIndicators();
+        pageItem.classList.add(isAfter ? 'drag-page-after' : 'drag-page-before');
+        return;
+      }
+
+      const folderItem = target?.closest?.('.folder-item');
+      if (folderItem) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        nav.querySelectorAll('.drag-target-folder').forEach(el => el.classList.remove('drag-target-folder'));
+        const header = folderItem.querySelector('.folder-header');
+        if (header) header.classList.add('drag-target-folder');
+        return;
+      }
+
+      if (pagesList && pagesList.contains(target)) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+      }
+    });
+
+    nav.addEventListener('dragleave', (e) => {
+      const pageItem = e.target?.closest?.('.page-item');
+      if (pageItem && !pageItem.contains(e.relatedTarget)) {
+        pageItem.classList.remove('drag-page-before', 'drag-page-after');
+      }
+      const folderItem = e.target?.closest?.('.folder-item');
+      if (folderItem && !folderItem.contains(e.relatedTarget)) {
+        folderItem.classList.remove('drag-folder-before', 'drag-folder-after');
+        const header = folderItem.querySelector('.folder-header');
+        if (header) header.classList.remove('drag-target-folder');
+      }
+    });
+
+    nav.addEventListener('drop', (e) => {
+      if (!e.dataTransfer) return;
+      const types = Array.from(e.dataTransfer.types);
+      const isPageDrag = types.includes('text/sidebar-page-id');
+      const isFolderDrag = types.includes('text/sidebar-folder-id');
+      if (!isPageDrag && !isFolderDrag) return;
+
+      const target = e.target;
+      if (isFolderDrag) {
+        const folderItem = target?.closest?.('.folder-item');
+        const sourceFolderId = e.dataTransfer.getData('text/sidebar-folder-id') || draggingFolderId;
+        clearFolderDragIndicators();
+        if (folderItem) {
+          e.preventDefault();
+          const targetFolderId = folderItem.dataset.folderId;
+          const rect = folderItem.getBoundingClientRect();
+          const position = e.clientY > rect.top + rect.height / 2 ? 'after' : 'before';
+          if (sourceFolderId && targetFolderId && sourceFolderId !== targetFolderId) {
+            App.reorderFolders(sourceFolderId, targetFolderId, position);
+          }
+        } else if (pagesList && pagesList.contains(target) && sourceFolderId) {
+          e.preventDefault();
+          App.reorderFolders(sourceFolderId, null, 'end');
+        }
+        return;
+      }
+
+      const pageItem = target?.closest?.('.page-item');
+      const sourcePageId = e.dataTransfer.getData('text/sidebar-page-id') || draggingPageId;
+      clearPageDragIndicators();
+      nav.querySelectorAll('.drag-target-folder').forEach(el => el.classList.remove('drag-target-folder'));
+
+      if (pageItem && pageItem.dataset.pane !== 'bookmark') {
+        e.preventDefault();
+        const rect = pageItem.getBoundingClientRect();
+        const position = e.clientY > rect.top + rect.height / 2 ? 'after' : 'before';
+        if (sourcePageId && sourcePageId !== pageItem.dataset.id && App.reorderPage) {
+          App.reorderPage(sourcePageId, pageItem.dataset.id, position);
+        }
+        return;
+      }
+
+      const folderItem = target?.closest?.('.folder-item');
+      if (folderItem && sourcePageId) {
+        e.preventDefault();
+        const folderId = folderItem.dataset.folderId;
+        if (folderId) App.movePageToFolder(sourcePageId, folderId);
+        return;
+      }
+
+      if (pagesList && pagesList.contains(target) && sourcePageId) {
+        e.preventDefault();
+        App.movePageToFolder(sourcePageId, null);
+      }
+    });
+  }
+
+  function setFilter(query) {
+    filterQuery = String(query || '');
+    const input = document.getElementById('sidebar-filter-input');
+    const clearBtn = document.getElementById('btn-sidebar-filter-clear');
+    if (input && input.value !== filterQuery) input.value = filterQuery;
+    if (clearBtn) clearBtn.classList.toggle('hidden', !filterQuery.trim());
+    render();
+  }
+
+  function getFilter() {
+    return filterQuery;
+  }
+
+  function initFilterControls() {
+    const filterInput = document.getElementById('sidebar-filter-input');
+    const clearBtn = document.getElementById('btn-sidebar-filter-clear');
+    const toggleAllBtn = document.getElementById('btn-toggle-all-folders');
+
+    if (filterInput) {
+      filterInput.addEventListener('input', (e) => {
+        setFilter(e.target.value);
+      });
+      filterInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && filterQuery) {
+          e.preventDefault();
+          setFilter('');
+        }
+      });
+    }
+
+    if (clearBtn) {
+      clearBtn.addEventListener('click', () => {
+        setFilter('');
+        if (filterInput) filterInput.focus();
+      });
+    }
+
+    if (toggleAllBtn) {
+      toggleAllBtn.addEventListener('click', toggleAllFolders);
+    }
+  }
+
   function init() {
-    initRootDropZone(document.getElementById('pages-list'));
+    initDelegatedNavigationEvents();
+    initFilterControls();
     render();
 
     document.getElementById('ctx-rename').addEventListener('click', () => {
@@ -874,67 +1143,19 @@ const SidebarModule = (() => {
     App.openMoveFolderDialog(pageId);
   }
 
-  function startFolderRename(folderId) {
-    const folderHeader = document.querySelector(`.folder-item[data-folder-id="${folderId}"] .folder-header`);
-    if (!folderHeader || folderHeader.classList.contains('renaming')) return;
-    const nameSpan = folderHeader.querySelector('.folder-name');
-    if (!nameSpan) return;
-
-    const folderObj = (App.state.folders || []).find(f => f.id === folderId);
-    const originalText = (folderObj && folderObj.name) || nameSpan.textContent || 'Folder';
-
-    folderHeader.classList.add('renaming');
-    folderHeader.draggable = false;
-
-    const input = document.createElement('input');
-    input.type = 'text';
-    input.className = 'rename-input folder-rename-input';
-    input.value = originalText;
-    input.placeholder = 'Folder name';
-
-    folderHeader.insertBefore(input, nameSpan.nextSibling);
-    input.focus();
-    input.select();
-
-    let finished = false;
-    const cleanup = () => {
-      folderHeader.classList.remove('renaming');
-      folderHeader.draggable = true;
-      if (input.parentNode) input.remove();
-    };
-
-    const finish = () => {
-      if (finished) return;
-      finished = true;
-      const newName = input.value.trim() || originalText || 'Folder';
-      cleanup();
-      nameSpan.textContent = newName;
-      App.renameFolderById(folderId, newName);
-    };
-
-    const cancel = () => {
-      if (finished) return;
-      finished = true;
-      cleanup();
-      nameSpan.textContent = originalText;
-    };
-
-    input.addEventListener('click', (e) => e.stopPropagation());
-    input.addEventListener('mousedown', (e) => e.stopPropagation());
-    input.addEventListener('blur', finish);
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); finish(); }
-      else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
-    });
-  }
-
-  function escapeHtml(str) {
-    const div = document.createElement('div');
-    div.appendChild(document.createTextNode(str));
-    return div.innerHTML;
-  }
-
-  return { init, render, setActive, startRename, startFolderRename, updatePageTitle };
+  return {
+    init,
+    render,
+    setActive,
+    startRename,
+    startFolderRename,
+    updatePageTitle,
+    setFilter,
+    getFilter,
+    toggleAllFolders,
+    toggleFolder,
+    getRenderMetrics: () => ({ ...lastRenderMetrics }),
+  };
 })();
 
 window.SidebarModule = SidebarModule;

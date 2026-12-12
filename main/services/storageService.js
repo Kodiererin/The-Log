@@ -48,6 +48,9 @@ const storageService = {
   getSnapshots: () => getStore().get('snapshots', {}),
   saveSnapshots: (snapshots) => { getStore().set('snapshots', snapshots); return true; },
 
+  getCalendarPlans: () => getStore().get('calendarPlans', []),
+  saveCalendarPlans: (plans) => { getStore().set('calendarPlans', plans); return true; },
+
   getSettings: () => getStore().get('settings', DEFAULT_SETTINGS),
   saveSettings: (settings) => { getStore().set('settings', settings); return true; },
 

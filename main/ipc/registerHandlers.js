@@ -43,6 +43,8 @@ function registerIpcHandlers(getMainWindow, onReadyToClose, onStartupHealthy) {
   ipcMain.handle('save-templates',   (_, templates) => storageService.saveTemplates(templates));
   ipcMain.handle('get-snapshots',    () => storageService.getSnapshots());
   ipcMain.handle('save-snapshots',   (_, snapshots) => storageService.saveSnapshots(snapshots));
+  ipcMain.handle('get-calendar-plans',  () => storageService.getCalendarPlans());
+  ipcMain.handle('save-calendar-plans', (_, plans) => storageService.saveCalendarPlans(plans));
   ipcMain.handle('get-settings',     () => storageService.getSettings());
   ipcMain.handle('save-settings',    (_, settings) => storageService.saveSettings(settings));
 

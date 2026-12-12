@@ -34,6 +34,7 @@
   <link rel="stylesheet" href="styles/diagram.css" />
   <link rel="stylesheet" href="styles/sticky-notes.css" />
   <link rel="stylesheet" href="styles/workspace.css" />
+  <link rel="stylesheet" href="styles/calendar.css" />
 </head>
 <body class="theme-dark">
 
@@ -143,6 +144,14 @@
         </button>
       </div>
 
+      <div id="sidebar-filter-bar">
+        <div class="sidebar-filter-input-wrap">
+          <i data-lucide="search" class="sidebar-filter-icon"></i>
+          <input id="sidebar-filter-input" type="text" placeholder="Filter pages &amp; folders…" autocomplete="off" spellcheck="false" />
+          <button id="btn-sidebar-filter-clear" class="sidebar-filter-clear hidden" type="button" title="Clear filter" aria-label="Clear filter">×</button>
+        </div>
+      </div>
+
       <nav id="sidebar-nav">
         <div class="sidebar-views-group">
           <button id="btn-smart-tasks" class="sidebar-view-pill" type="button" title="All checklist tasks across notebooks">
@@ -153,6 +162,11 @@
           <button id="btn-smart-views" class="sidebar-view-pill" type="button" title="Recent, Unfiled, Diagrams & Tags">
             <i data-lucide="layers"></i>
             <span>Smart Views</span>
+          </button>
+          <button id="btn-calendar-view" class="sidebar-view-pill sidebar-view-pill-wide" type="button" title="Calendar — Plan future goals, milestones & events">
+            <i data-lucide="calendar"></i>
+            <span>Calendar &amp; Plans</span>
+            <span id="calendar-today-badge" class="sidebar-count-pill hidden">0</span>
           </button>
         </div>
 
@@ -169,10 +183,15 @@
 
         <div class="nav-section-label nav-section-row">
           <span>Workspace</span>
-          <button id="btn-workspace-sort" class="sidebar-sort-btn" type="button" title="Change workspace sort order">
-            <i data-lucide="arrow-up-down"></i>
-            <span id="workspace-sort-label">Manual</span>
-          </button>
+          <div class="nav-section-actions">
+            <button id="btn-toggle-all-folders" class="sidebar-sort-btn" type="button" title="Collapse or expand all folders">
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 13 12 18 17 13"></polyline><polyline points="7 6 12 11 17 6"></polyline></svg>
+            </button>
+            <button id="btn-workspace-sort" class="sidebar-sort-btn" type="button" title="Change workspace sort order">
+              <i data-lucide="arrow-up-down"></i>
+              <span id="workspace-sort-label">Manual</span>
+            </button>
+          </div>
         </div>
         <ul id="pages-list"></ul>
 
@@ -287,6 +306,13 @@
                   </div>
                   <kbd>Ctrl+Shift+S</kbd>
                 </button>
+                <button id="btn-welcome-calendar" class="welcome-card-btn welcome-card-wide" type="button">
+                  <i data-lucide="calendar"></i>
+                  <div class="welcome-card-text">
+                    <strong>Calendar &amp; Plans</strong>
+                    <span>Schedule future plans, goals & milestones</span>
+                  </div>
+                </button>
               </div>
             </div>
           </div>
@@ -308,6 +334,9 @@
 
           <!-- Unified Action Items / Tasks View -->
           <div id="tasks-view" class="hidden"></div>
+
+          <!-- Calendar & Goals Planner View -->
+          <div id="calendar-view" class="hidden"></div>
 
           <!-- Editor area -->
           <div id="editor-area" class="hidden">
@@ -914,5 +943,6 @@
   <script src="outline.js" defer></script>
   <script src="sticky-notes.js" defer></script>
   <script src="workspace.js" defer></script>
+  <script src="calendar.js" defer></script>
 </body>
 </html>

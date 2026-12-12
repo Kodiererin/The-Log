@@ -350,6 +350,10 @@ select:focus-visible {
   box-shadow: var(--shadow-sm);
 }
 
+.welcome-card-wide {
+  grid-column: 1 / -1;
+}
+
 .welcome-card-btn.primary {
   border-color: rgba(99, 102, 241, 0.35);
   background: linear-gradient(135deg, var(--accent-dim), var(--bg-surface));
