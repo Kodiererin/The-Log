@@ -162,10 +162,10 @@
 /* ── Open Page Tabs Bar ────────────────────────────────────── */
 #editor-tabs-bar {
   display: flex;
-  align-items: center;
-  background: var(--bg-surface);
+  align-items: flex-end;
+  background: var(--bg-base);
   border-bottom: 1px solid var(--border);
-  padding: 4px 8px 0;
+  padding: 5px 10px 0;
   gap: 4px;
   flex-shrink: 0;
   min-width: 0;
@@ -239,13 +239,25 @@
 }
 
 .editor-tab.active {
-  background: var(--bg-base);
+  background: var(--bg-surface);
   border-color: var(--border);
-  border-bottom: 1px solid var(--bg-base);
+  border-bottom: 1px solid var(--bg-surface);
   margin-bottom: -1px;
   padding-bottom: 1px;
   color: var(--text-primary);
   font-weight: 600;
+}
+
+.editor-tab.active::after {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 10px;
+  right: 10px;
+  height: 2px;
+  border-radius: 0 0 99px 99px;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent-glow);
 }
 
 .editor-tab.dragging-tab {
@@ -433,6 +445,7 @@
   min-width: 300px;
   border-left: 1px solid var(--border);
   background: var(--bg-surface);
+  box-shadow: -8px 0 24px rgba(0, 0, 0, 0.14);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -444,24 +457,30 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 12px;
+  height: 38px;
+  padding: 0 12px;
   border-bottom: 1px solid var(--border);
-  background: var(--bg-surface);
+  background: var(--bg-base);
   flex-shrink: 0;
 }
 
 #split-page-select {
   flex: 1;
   min-width: 0;
-  height: 28px;
+  height: 26px;
   padding: 0 8px;
-  border-radius: var(--radius-sm);
+  border-radius: 6px;
   border: 1px solid var(--border);
   background: var(--bg-input);
   color: var(--text-primary);
   font-family: var(--font);
-  font-size: 12.5px;
+  font-size: 12px;
   outline: none;
+  transition: border-color var(--transition-fast);
+}
+
+#split-page-select:focus {
+  border-color: var(--accent-border);
 }
 
 #split-quill-editor {
@@ -483,10 +502,11 @@
 
 /* ── Version History Panel ─────────────────────────────────── */
 #history-panel {
-  width: 270px;
-  min-width: 230px;
+  width: 276px;
+  min-width: 236px;
   border-left: 1px solid var(--border);
-  background: var(--bg-surface);
+  background: var(--bg-base);
+  box-shadow: -8px 0 24px rgba(0, 0, 0, 0.14);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -498,10 +518,12 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 12px;
+  height: 38px;
+  padding: 0 12px;
   border-bottom: 1px solid var(--border);
-  font-size: 11px;
-  font-weight: 600;
+  background: var(--bg-surface);
+  font-size: 10.5px;
+  font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -514,22 +536,23 @@
 }
 
 .history-save-btn {
-  padding: 3px 8px;
-  border-radius: 5px;
-  border: 1px solid var(--border);
-  background: var(--bg-input);
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-dim);
   color: var(--accent);
   font-family: var(--font);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
   text-transform: none;
   letter-spacing: 0;
   cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
 }
 
 .history-save-btn:hover {
-  background: var(--accent-dim);
-  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
 }
 
 #history-list {
@@ -539,17 +562,23 @@
   padding: 10px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
 }
 
 .history-item {
-  padding: 10px;
-  border-radius: var(--radius-md);
+  padding: 10px 11px;
+  border-radius: 8px;
   border: 1px solid var(--border);
-  background: var(--bg-base);
+  background: var(--bg-surface);
   display: flex;
   flex-direction: column;
   gap: 6px;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.history-item:hover {
+  border-color: var(--accent-border);
+  background: var(--bg-elevated);
 }
 
 .history-item-top {

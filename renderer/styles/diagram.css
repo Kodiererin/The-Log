@@ -390,34 +390,56 @@
   letter-spacing: 0.05em;
 }
 
-/* ── Toolbar diagram button ─────────────────────────────────── */
+/* ── Toolbar diagram / sketch buttons ───────────────────────── */
+.ql-toolbar.ql-snow button.toolbar-diagram-btn,
 .toolbar-diagram-btn {
   display: inline-flex !important;
   align-items: center !important;
-  gap: 5px !important;
-  height: 26px !important;
-  padding: 0 10px !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  height: 28px !important;
+  width: auto !important;
+  min-width: max-content !important;
+  padding: 0 11px !important;
   background: var(--accent-dim) !important;
-  border: 1px solid var(--accent) !important;
-  border-radius: var(--radius-sm) !important;
+  border: 1px solid var(--accent-border) !important;
+  border-radius: 7px !important;
   color: var(--accent) !important;
   font-family: var(--font) !important;
-  font-size: 12px !important;
-  font-weight: 500 !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  float: none !important;
   cursor: pointer !important;
-  transition: background var(--transition-fast), color var(--transition-fast), transform var(--transition-fast) !important;
   white-space: nowrap !important;
-  width: auto !important;
+  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast), transform var(--transition-fast) !important;
 }
 
+.ql-toolbar.ql-snow button.toolbar-diagram-btn:hover,
 .toolbar-diagram-btn:hover {
   background: var(--accent) !important;
+  border-color: var(--accent) !important;
   color: #fff !important;
   transform: translateY(-1px) !important;
 }
 
+.ql-toolbar.ql-snow button.toolbar-diagram-btn:active,
 .toolbar-diagram-btn:active { transform: translateY(0) !important; }
-.toolbar-diagram-btn svg { flex-shrink: 0; }
+
+.ql-toolbar.ql-snow button.toolbar-diagram-btn svg,
+.toolbar-diagram-btn svg {
+  width: 13px !important;
+  height: 13px !important;
+  flex-shrink: 0;
+  stroke: currentColor !important;
+  fill: none !important;
+}
+
+.ql-toolbar.ql-snow button.toolbar-diagram-btn span,
+.toolbar-diagram-btn span {
+  display: inline-block;
+  line-height: 1;
+}
 
 /* ── Diagrams inserted in editor ─────────────────────────────── */
 .ql-editor .diagram-block {

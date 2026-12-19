@@ -18,9 +18,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 24px;
+  height: 38px;
+  padding: 0 20px;
   border-bottom: 1px solid var(--border-subtle);
-  background: var(--bg-base);
+  background: var(--bg-surface);
   flex-shrink: 0;
 }
 
@@ -118,19 +119,21 @@ body.focus-mode #main-content {
 }
 
 #page-icon-btn {
-  font-size: 34px;
+  font-size: 32px;
   line-height: 1;
   cursor: pointer;
-  border-radius: var(--radius-md);
-  padding: 5px 8px;
-  transition: background var(--transition-fast), transform var(--transition-fast);
+  border-radius: 10px;
+  border: 1px solid transparent;
+  padding: 6px 8px;
+  transition: background var(--transition-fast), border-color var(--transition-fast), transform var(--transition-fast);
   user-select: none;
   flex-shrink: 0;
 }
 
 #page-icon-btn:hover {
   background: var(--bg-hover);
-  transform: scale(1.06);
+  border-color: var(--border);
+  transform: scale(1.05);
 }
 
 #page-title {
@@ -144,7 +147,7 @@ body.focus-mode #main-content {
   border: none;
   outline: none;
   line-height: 1.25;
-  letter-spacing: -0.5px;
+  letter-spacing: -0.6px;
   padding: 0;
 }
 
@@ -152,23 +155,27 @@ body.focus-mode #main-content {
   color: var(--text-muted);
 }
 
-/* ── Quill Toolbar ────────────────────────────────────────── */
+/* ── Quill Toolbar (Studio Fixed Alignment) ───────────────── */
 #toolbar {
-  padding: 6px 48px !important;
+  padding: 6px 24px !important;
   border: none !important;
   border-top: 1px solid var(--border-subtle) !important;
   border-bottom: 1px solid var(--border) !important;
-  background: var(--bg-surface) !important;
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 2px;
+  background: var(--bg-glass) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  row-gap: 6px;
+  column-gap: 2px;
   flex-shrink: 0;
   flex-wrap: wrap;
   position: sticky;
   top: 0;
   z-index: 10;
-  transition: box-shadow var(--transition-fast);
+  min-height: 40px;
+  transition: box-shadow var(--transition-fast), background var(--transition-fast);
 }
 
 #toolbar.toolbar-scrolled {
@@ -180,50 +187,88 @@ body.focus-mode #main-content {
   padding: 0 !important;
 }
 
-.ql-formats {
-  display: flex;
-  align-items: center;
-  gap: 1px;
+.ql-toolbar.ql-snow .ql-formats {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 2px;
+  margin-right: 0 !important;
+  vertical-align: middle !important;
   position: relative;
 }
 
-.ql-formats + .ql-formats::before {
+.ql-toolbar.ql-snow .ql-formats + .ql-formats:not(.toolbar-diagram-group)::before {
   content: '';
-  display: block;
+  display: inline-block;
   width: 1px;
-  height: 16px;
-  background: var(--border);
-  margin: 0 5px;
+  height: 18px;
+  background: var(--border-strong);
+  margin: 0 7px;
+  flex-shrink: 0;
+  opacity: 0.7;
+}
+
+.ql-toolbar.ql-snow .toolbar-diagram-group {
+  margin-left: auto !important;
+  gap: 5px;
+  padding-left: 10px;
+}
+
+.toolbar-action-sep {
+  display: inline-block;
+  width: 1px;
+  height: 18px;
+  background: var(--border-strong);
+  margin: 0 3px;
+  opacity: 0.7;
   flex-shrink: 0;
 }
 
-.toolbar-diagram-group {
-  margin-left: 2px;
-  gap: 4px;
-}
-
-.ql-toolbar button,
-.ql-toolbar .ql-picker-label {
-  display: flex !important;
+.ql-toolbar.ql-snow button:not(.toolbar-diagram-btn),
+.ql-toolbar.ql-snow .ql-picker-label {
+  display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
   width: 28px !important;
-  height: 27px !important;
-  border-radius: var(--radius-sm) !important;
+  height: 28px !important;
+  padding: 4px !important;
+  border-radius: 6px !important;
+  border: 1px solid transparent !important;
   color: var(--text-secondary) !important;
-  transition: background var(--transition-fast), color var(--transition-fast) !important;
+  float: none !important;
+  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast) !important;
 }
 
-.ql-toolbar button:hover,
-.ql-toolbar button.ql-active,
-.ql-toolbar .ql-picker-label:hover,
-.ql-toolbar .ql-picker-label.ql-active {
+.ql-toolbar.ql-snow button.toolbar-util-icon-btn {
+  width: 28px !important;
+  height: 28px !important;
+  padding: 0 !important;
+  color: var(--text-muted) !important;
+}
+
+.ql-toolbar.ql-snow button.toolbar-util-icon-btn svg {
+  width: 14px !important;
+  height: 14px !important;
+  stroke: currentColor !important;
+  fill: none !important;
+}
+
+.ql-toolbar.ql-snow button.toolbar-util-icon-btn.active {
+  background: var(--accent-dim) !important;
+  border-color: var(--accent-border) !important;
+  color: var(--accent) !important;
+}
+
+.ql-toolbar.ql-snow button:not(.toolbar-diagram-btn):hover,
+.ql-toolbar.ql-snow button:not(.toolbar-diagram-btn).ql-active,
+.ql-toolbar.ql-snow .ql-picker-label:hover,
+.ql-toolbar.ql-snow .ql-picker-label.ql-active {
   background: var(--bg-hover) !important;
   color: var(--text-primary) !important;
 }
 
-.ql-toolbar button.ql-active {
+.ql-toolbar.ql-snow button:not(.toolbar-diagram-btn).ql-active {
   background: var(--accent-dim) !important;
+  border-color: var(--accent-border) !important;
   color: var(--accent) !important;
 }
 
@@ -240,24 +285,52 @@ body.focus-mode #main-content {
 .ql-toolbar button:hover .ql-fill { fill: var(--text-primary) !important; }
 .ql-toolbar button.ql-active .ql-fill { fill: var(--accent) !important; }
 
-.ql-toolbar .ql-picker {
+.ql-toolbar.ql-snow .ql-picker {
+  display: inline-flex !important;
+  align-items: center !important;
+  height: 28px !important;
+  float: none !important;
   color: var(--text-secondary) !important;
 }
 
-.ql-toolbar .ql-picker-label {
-  width: auto !important;
-  padding: 0 8px !important;
+.ql-toolbar.ql-snow .ql-picker.ql-header {
+  width: 92px !important;
+}
+
+.ql-toolbar.ql-snow .ql-picker.ql-size {
+  width: 78px !important;
+}
+
+.ql-toolbar.ql-snow .ql-picker-label {
+  width: 100% !important;
+  padding: 0 22px 0 8px !important;
+  justify-content: flex-start !important;
   font-size: 12px !important;
+  font-weight: 500 !important;
   font-family: var(--font) !important;
-  border: none !important;
+  border: 1px solid transparent !important;
+  line-height: 26px !important;
+}
+
+.ql-toolbar.ql-snow .ql-color-picker .ql-picker-label,
+.ql-toolbar.ql-snow .ql-icon-picker .ql-picker-label {
+  width: 28px !important;
+  padding: 4px !important;
+  justify-content: center !important;
+}
+
+.ql-toolbar.ql-snow .ql-picker-label::before {
+  line-height: 26px !important;
 }
 
 .ql-toolbar .ql-picker-options {
-  background: var(--bg-elevated) !important;
+  background: var(--bg-glass) !important;
+  backdrop-filter: blur(18px) !important;
+  -webkit-backdrop-filter: blur(18px) !important;
   border: 1px solid var(--border-strong) !important;
   border-radius: var(--radius-md) !important;
-  box-shadow: var(--shadow-md) !important;
-  padding: 4px !important;
+  box-shadow: var(--shadow-lg) !important;
+  padding: 5px !important;
 }
 
 .ql-toolbar .ql-picker-item {
@@ -270,6 +343,128 @@ body.focus-mode #main-content {
 }
 
 .ql-toolbar .ql-picker-item:hover { background: var(--bg-hover) !important; }
+
+/* ── Cozy Reading Width Mode ──────────────────────────────── */
+#editor-area.cozy-width #editor-header,
+#editor-area.cozy-width #quill-editor .ql-editor {
+  padding-left: max(48px, calc((100% - 760px) / 2)) !important;
+  padding-right: max(48px, calc((100% - 760px) / 2)) !important;
+}
+
+#editor-area.cozy-width #quill-editor .ql-editor.ql-blank::before {
+  left: max(48px, calc((100% - 760px) / 2)) !important;
+}
+
+/* ── In-Note Find & Replace Bar ───────────────────────────── */
+.note-find-bar {
+  position: absolute;
+  top: 10px;
+  right: 18px;
+  width: 316px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--bg-glass);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-xl), inset 0 1px 0 var(--highlight-top);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  animation: popIn 0.13s ease;
+}
+
+#editor-body {
+  position: relative;
+}
+
+.note-find-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.note-find-icon {
+  width: 13px;
+  height: 13px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.note-find-bar input {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-family: var(--font);
+  font-size: 12px;
+  outline: none;
+}
+
+.note-find-bar input:focus {
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 2px var(--accent-dim);
+}
+
+.note-find-count {
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  min-width: 30px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.note-find-btn {
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.note-find-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.note-find-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.note-replace-btn {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.note-replace-btn:hover {
+  background: var(--accent-dim);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
 
 /* ── Quill Editor ─────────────────────────────────────────── */
 .ql-container.ql-snow {
@@ -488,29 +683,32 @@ body.focus-mode #main-content {
   padding: 32px 0;
 }
 
-/* ── Outline Panel ────────────────────────────────────── */
+/* ── Outline Panel (Right Inspector) ──────────────────── */
 #outline-panel {
-  width: 230px;
-  min-width: 190px;
-  max-width: 280px;
+  width: 240px;
+  min-width: 200px;
+  max-width: 300px;
   border-left: 1px solid var(--border);
-  background: var(--bg-surface);
+  background: var(--bg-base);
+  box-shadow: -8px 0 24px rgba(0, 0, 0, 0.14);
   display: flex;
   flex-direction: column;
   overflow: hidden;
   flex-shrink: 0;
-  animation: slideIn 0.18s ease;
+  animation: slideInRight 0.18s ease;
 }
 
 #outline-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 12px 8px;
+  height: 38px;
+  padding: 0 12px;
   border-bottom: 1px solid var(--border);
+  background: var(--bg-surface);
   flex-shrink: 0;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 10.5px;
+  font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -521,65 +719,97 @@ body.focus-mode #main-content {
   list-style: none;
   flex: 1;
   overflow-y: auto;
-  padding: 8px 6px;
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .outline-item {
   display: block;
-  padding: 5px 10px;
-  font-size: 12.5px;
+  padding: 5px 9px;
+  font-size: 12px;
   color: var(--text-secondary);
   cursor: pointer;
-  border-radius: var(--radius-sm);
+  border-radius: 6px;
+  border-left: 2px solid transparent;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  transition: background var(--transition-fast), color var(--transition-fast);
-  line-height: 1.4;
+  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+  line-height: 1.35;
 }
 
 .outline-item:hover {
-  background: var(--bg-hover);
+  background: var(--accent-dim);
+  border-left-color: var(--accent);
   color: var(--text-primary);
 }
 
-.outline-h1 { padding-left: 10px; font-weight: 600; color: var(--text-primary); font-size: 13px; }
-.outline-h2 { padding-left: 18px; font-weight: 500; }
-.outline-h3 { padding-left: 26px; font-size: 12px; }
-.outline-h4 { padding-left: 34px; font-size: 11.5px; color: var(--text-muted); }
+.outline-h1 { padding-left: 9px; font-weight: 600; color: var(--text-primary); font-size: 12.5px; }
+.outline-h2 { padding-left: 17px; font-weight: 500; }
+.outline-h3 { padding-left: 25px; font-size: 11.5px; color: var(--text-secondary); }
+.outline-h4 { padding-left: 33px; font-size: 11px; color: var(--text-muted); }
 
 .outline-empty {
-  padding: 20px 12px;
-  font-size: 12px;
+  padding: 18px 12px;
+  margin: 8px 4px;
+  border-radius: 8px;
+  border: 1px dashed var(--border);
+  font-size: 11.5px;
   color: var(--text-muted);
-  line-height: 1.6;
+  line-height: 1.55;
   text-align: center;
 }
 
-/* ── Editor Footer (Word Count) ───────────────────────────── */
+/* ── Bottom Editor Status Bar ─────────────────────────────── */
 #editor-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 7px 24px;
+  gap: 12px;
+  height: 30px;
+  padding: 0 18px;
   border-top: 1px solid var(--border);
-  background: var(--bg-surface);
-  font-size: 11.5px;
+  background: var(--bg-base);
+  font-size: 11px;
   color: var(--text-muted);
   font-family: var(--font);
+  font-variant-numeric: tabular-nums;
   flex-shrink: 0;
+  user-select: none;
 }
 
 .editor-footer-stats {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  min-width: 0;
+}
+
+.status-offline-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--success);
+  padding-right: 4px;
+}
+
+.status-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--success);
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.55);
 }
 
 .editor-footer-meta {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .editor-footer-updated {
@@ -587,55 +817,77 @@ body.focus-mode #main-content {
   color: var(--text-muted);
 }
 
+.editor-footer-brand {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  opacity: 0.65;
+  padding-left: 8px;
+  border-left: 1px solid var(--border);
+}
+
 .footer-divider {
   color: var(--border-strong);
 }
 
-/* ── Backlinks ────────────────────────────────────────────── */
+/* ── Backlinks Dock ───────────────────────────────────────── */
 #backlinks-section {
-  padding: 14px 48px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 48px;
   background: var(--bg-surface);
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--border-subtle);
   flex-shrink: 0;
+  overflow-x: auto;
 }
 
 #backlinks-section h4 {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-primary);
-  margin-bottom: 10px;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--text-muted);
+  margin: 0;
+  flex-shrink: 0;
 }
 
 #backlinks-section h4 svg {
-  width: 14px;
-  height: 14px;
+  width: 12.5px;
+  height: 12.5px;
   color: var(--accent);
 }
 
 #backlinks-list {
   list-style: none;
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-wrap: nowrap;
+  gap: 6px;
+  align-items: center;
 }
 
 #backlinks-list li {
-  padding: 6px 12px;
-  background: var(--bg-base);
+  padding: 3px 10px;
+  background: var(--bg-input);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  font-size: 12.5px;
-  color: var(--accent);
+  border-radius: 99px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
   cursor: pointer;
-  transition: all var(--transition-fast);
+  white-space: nowrap;
+  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
 }
 
 #backlinks-list li:hover {
   background: var(--accent-dim);
-  border-color: rgba(99, 102, 241, 0.35);
+  border-color: var(--accent-border);
+  color: var(--accent);
 }
 
 /* ── Divider Blot ─────────────────────────────────────────── */

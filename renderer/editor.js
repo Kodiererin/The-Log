@@ -183,6 +183,7 @@ const EditorModule = (() => {
 
     initInlineEditorMenus();
     initAttachmentHandlers();
+    initNotebookTools();
 
     // Initial word count update when editor is ready
     updateWordCount();
@@ -630,6 +631,219 @@ const EditorModule = (() => {
       quill.setSelection(range.index + 1, 0, Quill.sources.SILENT);
     };
     reader.readAsDataURL(file);
+  }
+
+  function initNotebookTools() {
+    // 1. Insert horizontal divider
+    const btnDivider = document.getElementById('btn-insert-divider');
+    if (btnDivider) {
+      btnDivider.addEventListener('click', () => {
+        if (!quill) return;
+        const range = quill.getSelection(true) || { index: quill.getLength() };
+        quill.insertText(range.index, '\n', Quill.sources.USER);
+        quill.insertEmbed(range.index + 1, 'divider', true, Quill.sources.USER);
+        quill.insertText(range.index + 2, '\n', Quill.sources.USER);
+        quill.setSelection(range.index + 3, 0, Quill.sources.SILENT);
+      });
+    }
+
+    // 2. Insert formatted timestamp
+    const btnTimestamp = document.getElementById('btn-insert-timestamp');
+    if (btnTimestamp) {
+      btnTimestamp.addEventListener('click', () => {
+        if (!quill) return;
+        const now = new Date();
+        const datePart = now.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+        const timePart = now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+        const stamp = `${datePart} · ${timePart}`;
+        const range = quill.getSelection(true) || { index: quill.getLength() };
+        quill.insertText(range.index, stamp, { bold: true }, Quill.sources.USER);
+        quill.insertText(range.index + stamp.length, ' ', { bold: false }, Quill.sources.USER);
+        quill.setSelection(range.index + stamp.length + 1, 0, Quill.sources.SILENT);
+      });
+    }
+
+    // 3. Copy page as Markdown
+    const btnCopyMd = document.getElementById('btn-copy-md');
+    if (btnCopyMd) {
+      btnCopyMd.addEventListener('click', async () => {
+        const page = currentPageId ? App.getPage(currentPageId) : null;
+        if (!page) return;
+        let md = '';
+        if (window.ExportService && window.ExportService.pageToHtmlAndMd) {
+          md = window.ExportService.pageToHtmlAndMd(page).markdown || '';
+        } else {
+          md = `# ${page.title || 'Untitled'}\n\n${quill ? quill.getText() : ''}`;
+        }
+        try {
+          await navigator.clipboard.writeText(md);
+          App.showToast('Copied page as Markdown');
+        } catch (_) {
+          App.showToast('Could not copy to clipboard');
+        }
+      });
+    }
+
+    // 4. Cozy reading width toggle (persisted)
+    const editorArea = document.getElementById('editor-area');
+    const btnWidth = document.getElementById('btn-reading-width');
+    const applyWidth = (cozy) => {
+      if (editorArea) editorArea.classList.toggle('cozy-width', Boolean(cozy));
+      if (btnWidth) btnWidth.classList.toggle('active', Boolean(cozy));
+    };
+    applyWidth(App.state && App.state.settings && App.state.settings.cozyWidth);
+    if (btnWidth) {
+      btnWidth.addEventListener('click', () => {
+        const next = !(App.state.settings && App.state.settings.cozyWidth);
+        App.state.settings.cozyWidth = next;
+        App.persistSettings();
+        applyWidth(next);
+        App.showToast(next ? 'Cozy reading width enabled' : 'Full editor width enabled');
+      });
+    }
+
+    // 5. In-Note Find & Replace
+    const findBar = document.getElementById('note-find-bar');
+    const findInput = document.getElementById('note-find-input');
+    const replaceInput = document.getElementById('note-replace-input');
+    const countEl = document.getElementById('note-find-count');
+    const btnOpenFind = document.getElementById('btn-note-find');
+    const btnPrev = document.getElementById('btn-find-prev');
+    const btnNext = document.getElementById('btn-find-next');
+    const btnClose = document.getElementById('btn-find-close');
+    const btnReplaceOne = document.getElementById('btn-replace-one');
+    const btnReplaceAll = document.getElementById('btn-replace-all');
+
+    let matches = [];
+    let activeMatchIdx = -1;
+
+    const computeMatches = () => {
+      matches = [];
+      if (!quill || !findInput) return;
+      const needle = findInput.value;
+      if (!needle) {
+        if (countEl) countEl.textContent = '0/0';
+        return;
+      }
+      const hay = quill.getText().toLowerCase();
+      const q = needle.toLowerCase();
+      let from = 0;
+      while (from <= hay.length - q.length) {
+        const idx = hay.indexOf(q, from);
+        if (idx === -1) break;
+        matches.push({ index: idx, length: needle.length });
+        from = idx + Math.max(1, needle.length);
+      }
+      if (matches.length === 0) {
+        activeMatchIdx = -1;
+        if (countEl) countEl.textContent = '0/0';
+      } else {
+        if (activeMatchIdx < 0 || activeMatchIdx >= matches.length) activeMatchIdx = 0;
+        if (countEl) countEl.textContent = `${activeMatchIdx + 1}/${matches.length}`;
+      }
+    };
+
+    const focusMatch = (idx) => {
+      if (!quill || matches.length === 0) return;
+      activeMatchIdx = ((idx % matches.length) + matches.length) % matches.length;
+      const m = matches[activeMatchIdx];
+      quill.setSelection(m.index, m.length, Quill.sources.SILENT);
+      if (countEl) countEl.textContent = `${activeMatchIdx + 1}/${matches.length}`;
+      try {
+        const bounds = quill.getBounds(m.index, m.length);
+        if (bounds && quill.root) {
+          quill.root.scrollTop = Math.max(0, bounds.top - 120);
+        }
+      } catch (_) {}
+    };
+
+    const openFind = () => {
+      if (!findBar) return;
+      findBar.classList.remove('hidden');
+      if (btnOpenFind) btnOpenFind.classList.add('active');
+      if (quill) {
+        const sel = quill.getSelection();
+        if (sel && sel.length > 0 && sel.length < 80) {
+          const selectedText = quill.getText(sel.index, sel.length).trim();
+          if (selectedText && findInput) findInput.value = selectedText;
+        }
+      }
+      if (findInput) {
+        findInput.focus();
+        findInput.select();
+      }
+      computeMatches();
+      if (matches.length > 0) focusMatch(0);
+    };
+
+    const closeFind = () => {
+      if (!findBar) return;
+      findBar.classList.add('hidden');
+      if (btnOpenFind) btnOpenFind.classList.remove('active');
+    };
+
+    if (btnOpenFind) btnOpenFind.addEventListener('click', () => {
+      if (findBar && findBar.classList.contains('hidden')) openFind();
+      else closeFind();
+    });
+    if (btnClose) btnClose.addEventListener('click', closeFind);
+    if (findInput) {
+      findInput.addEventListener('input', () => {
+        activeMatchIdx = 0;
+        computeMatches();
+        if (matches.length > 0) focusMatch(0);
+      });
+      findInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          focusMatch(activeMatchIdx + (e.shiftKey ? -1 : 1));
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          closeFind();
+        }
+      });
+    }
+    if (btnPrev) btnPrev.addEventListener('click', () => focusMatch(activeMatchIdx - 1));
+    if (btnNext) btnNext.addEventListener('click', () => focusMatch(activeMatchIdx + 1));
+
+    if (btnReplaceOne) {
+      btnReplaceOne.addEventListener('click', () => {
+        if (!quill || matches.length === 0 || activeMatchIdx < 0) return;
+        const m = matches[activeMatchIdx];
+        const repl = replaceInput ? replaceInput.value : '';
+        quill.deleteText(m.index, m.length, Quill.sources.USER);
+        quill.insertText(m.index, repl, Quill.sources.USER);
+        computeMatches();
+        if (matches.length > 0) focusMatch(Math.min(activeMatchIdx, matches.length - 1));
+      });
+    }
+
+    if (btnReplaceAll) {
+      btnReplaceAll.addEventListener('click', () => {
+        if (!quill || !findInput || !findInput.value) return;
+        computeMatches();
+        if (matches.length === 0) return;
+        const repl = replaceInput ? replaceInput.value : '';
+        const replacedCount = matches.length;
+        // Replace from bottom to top so earlier indices remain valid
+        for (let i = matches.length - 1; i >= 0; i--) {
+          const m = matches[i];
+          quill.deleteText(m.index, m.length, Quill.sources.USER);
+          quill.insertText(m.index, repl, Quill.sources.USER);
+        }
+        computeMatches();
+        App.showToast(`Replaced ${replacedCount} match${replacedCount === 1 ? '' : 'es'}`);
+      });
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') {
+        if (App.state.activeView === 'editor') {
+          e.preventDefault();
+          openFind();
+        }
+      }
+    });
   }
 
   function initAttachmentHandlers() {

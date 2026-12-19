@@ -626,8 +626,24 @@
                 <button class="ql-clean" title="Clear formatting"></button>
               </span>
               <span class="ql-formats toolbar-diagram-group">
+                <button id="btn-insert-divider" class="toolbar-util-icon-btn" type="button" title="Insert Horizontal Divider">
+                  <i data-lucide="minus"></i>
+                </button>
+                <button id="btn-insert-timestamp" class="toolbar-util-icon-btn" type="button" title="Insert Date &amp; Time Stamp">
+                  <i data-lucide="clock"></i>
+                </button>
+                <button id="btn-copy-md" class="toolbar-util-icon-btn" type="button" title="Copy Page as Markdown">
+                  <i data-lucide="copy"></i>
+                </button>
+                <button id="btn-note-find" class="toolbar-util-icon-btn" type="button" title="Find &amp; Replace in Note (Ctrl+F)">
+                  <i data-lucide="search"></i>
+                </button>
+                <button id="btn-reading-width" class="toolbar-util-icon-btn" type="button" title="Toggle Cozy Reading Width">
+                  <i data-lucide="align-center"></i>
+                </button>
+                <span class="toolbar-action-sep" aria-hidden="true"></span>
                 <button id="btn-insert-diagram" class="toolbar-diagram-btn" type="button" title="Insert Diagram">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <rect x="3" y="3" width="6" height="6" rx="1"/>
                     <rect x="15" y="3" width="6" height="6" rx="1"/>
                     <rect x="9" y="15" width="6" height="6" rx="1"/>
@@ -639,7 +655,7 @@
                   <span>Diagram</span>
                 </button>
                 <button id="btn-insert-sketch" class="toolbar-diagram-btn" type="button" title="Insert Sketch">
-                  <i data-lucide="pen-tool" style="width: 14px; height: 14px;"></i>
+                  <i data-lucide="pen-tool"></i>
                   <span>Sketch</span>
                 </button>
               </span>
@@ -647,6 +663,22 @@
 
             <!-- Editor body: quill + split pane + outline + history panel -->
             <div id="editor-body">
+              <!-- In-Note Find & Replace Floating Bar -->
+              <div id="note-find-bar" class="note-find-bar hidden" role="search" aria-label="Find and replace in note">
+                <div class="note-find-row">
+                  <i data-lucide="search" class="note-find-icon"></i>
+                  <input id="note-find-input" type="text" placeholder="Find in note…" autocomplete="off" spellcheck="false" />
+                  <span id="note-find-count" class="note-find-count">0/0</span>
+                  <button id="btn-find-prev" class="note-find-btn" type="button" title="Previous match (Shift+Enter)"><i data-lucide="chevron-up"></i></button>
+                  <button id="btn-find-next" class="note-find-btn" type="button" title="Next match (Enter)"><i data-lucide="chevron-down"></i></button>
+                  <button id="btn-find-close" class="note-find-btn" type="button" title="Close (Esc)"><i data-lucide="x"></i></button>
+                </div>
+                <div class="note-find-row note-replace-row">
+                  <input id="note-replace-input" type="text" placeholder="Replace with…" autocomplete="off" spellcheck="false" />
+                  <button id="btn-replace-one" class="note-replace-btn" type="button">Replace</button>
+                  <button id="btn-replace-all" class="note-replace-btn" type="button">All</button>
+                </div>
+              </div>
               <div id="quill-editor"></div>
               <div id="split-editor-pane" class="hidden">
                 <div id="split-editor-header">
@@ -683,6 +715,11 @@
 
             <div id="editor-footer">
               <div class="editor-footer-stats">
+                <span class="status-offline-pill" title="All data saved locally offline">
+                  <span class="status-live-dot"></span>
+                  <span>Local Vault</span>
+                </span>
+                <span class="footer-divider">·</span>
                 <span id="word-count">0 words</span>
                 <span class="footer-divider">·</span>
                 <span id="char-count">0 characters</span>
@@ -691,6 +728,7 @@
               </div>
               <div class="editor-footer-meta">
                 <span id="editor-footer-updated" class="editor-footer-updated"></span>
+                <span class="editor-footer-brand">Cairn</span>
               </div>
             </div>
           </div>
@@ -836,6 +874,7 @@
         <div class="shortcuts-group">
           <h4>Editor & Sketchpad</h4>
           <div class="shortcut-row"><span>Slash Command Menu</span><div class="shortcut-keys"><kbd>/</kbd></div></div>
+          <div class="shortcut-row"><span>Find &amp; Replace in Note</span><div class="shortcut-keys"><kbd>Ctrl</kbd><kbd>F</kbd></div></div>
           <div class="shortcut-row"><span>Wiki-Link Autocomplete</span><div class="shortcut-keys"><kbd>[[</kbd></div></div>
           <div class="shortcut-row"><span>Sketch Tools (Select / Pen / Rect / Circle / Arrow / Text)</span><div class="shortcut-keys"><kbd>V</kbd><kbd>P</kbd><kbd>R</kbd><kbd>C</kbd><kbd>A</kbd><kbd>T</kbd></div></div>
         </div>

@@ -88,10 +88,10 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 38px;
-  padding: 0 16px;
-  background: var(--bg-surface);
-  border-bottom: 1px solid var(--border);
+  height: 36px;
+  padding: 0 14px;
+  background: var(--bg-base);
+  border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
   z-index: 20;
 }
@@ -223,13 +223,14 @@
 }
 
 #sticky-notes-panel.mode-dock {
-  width: 360px;
-  min-width: 300px;
+  width: 356px;
+  min-width: 296px;
   max-width: 440px;
   height: 100%;
   flex-shrink: 0;
   border-left: 1px solid var(--border);
-  background: var(--bg-surface);
+  background: var(--bg-base);
+  box-shadow: -8px 0 28px rgba(0, 0, 0, 0.16);
   z-index: 30;
   animation: slideInRight 0.18s ease;
 }
