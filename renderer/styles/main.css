@@ -7,13 +7,15 @@
   --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 
   /* Surfaces (layered depth) */
-  --bg-base:        #0c0d10;
-  --bg-surface:     #111318;
-  --bg-elevated:    #161820;
-  --bg-overlay:     rgba(28, 31, 40, 0.85);
+  --bg-base:        #0b0d12;
+  --bg-surface:     #11141c;
+  --bg-elevated:    #161a24;
+  --bg-overlay:     rgba(26, 30, 42, 0.88);
+  --bg-glass:       rgba(17, 20, 29, 0.86);
+  --highlight-top:  rgba(255, 255, 255, 0.08);
   --bg-hover:       rgba(255, 255, 255, 0.06);
   --bg-active:      rgba(99, 102, 241, 0.14);
-  --bg-input:       #12141a;
+  --bg-input:       #12151e;
 
   /* Borders */
   --border:         rgba(255, 255, 255, 0.085);
@@ -48,7 +50,7 @@
   --titlebar-bg:    #0e1015;
 
   /* Sidebar */
-  --sidebar-width:  264px;
+  --sidebar-width:  304px;
   --sidebar-bg:     #0f1116;
 
   /* Spacing & Radius */
@@ -71,10 +73,12 @@
 
 /* ── Light Theme ───────────────────────────────────────────── */
 .theme-light {
-  --bg-base:        #ffffff;
-  --bg-surface:     #f8fafc;
+  --bg-base:        #fbfcfe;
+  --bg-surface:     #f4f6fb;
   --bg-elevated:    #ffffff;
-  --bg-overlay:     rgba(241, 245, 249, 0.9);
+  --bg-overlay:     rgba(241, 245, 249, 0.92);
+  --bg-glass:       rgba(255, 255, 255, 0.90);
+  --highlight-top:  rgba(255, 255, 255, 0.85);
   --bg-hover:       rgba(15, 23, 42, 0.05);
   --bg-active:      rgba(79, 70, 229, 0.09);
   --bg-input:       #f8fafc;
@@ -271,7 +275,7 @@ select:focus-visible {
   align-items: center;
   gap: 7px;
   padding: 8px 16px;
-  background: var(--accent);
+  background: var(--accent-gradient);
   color: #fff;
   border: none;
   border-radius: var(--radius-md);
@@ -280,16 +284,16 @@ select:focus-visible {
   font-weight: 500;
   cursor: pointer;
   transition:
-    background var(--transition-fast),
+    filter var(--transition-fast),
     transform var(--transition-fast),
     box-shadow var(--transition-fast);
-  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.25);
+  box-shadow: 0 3px 12px var(--accent-glow);
 }
 
 .primary-btn:hover {
-  background: var(--accent-hover);
+  filter: brightness(1.08);
   transform: translateY(-1px);
-  box-shadow: 0 4px 14px rgba(99, 102, 241, 0.35);
+  box-shadow: 0 6px 18px var(--accent-glow);
 }
 
 .primary-btn:active { transform: translateY(0); box-shadow: none; }
@@ -456,6 +460,105 @@ select:focus-visible {
   line-height: 1.1;
   letter-spacing: -0.5px;
   color: var(--text-primary);
+}
+
+/* ── Writing Momentum Heatmap ──────────────────────────────── */
+.home-activity-panel {
+  gap: 11px;
+  background: linear-gradient(180deg, var(--bg-elevated) 0%, var(--bg-surface) 100%);
+  box-shadow: inset 0 1px 0 var(--highlight-top);
+}
+
+.home-activity-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.home-activity-caption {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-left: 6px;
+  font-weight: 500;
+}
+
+.home-momentum-pills {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.hm-stat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.hm-stat-pill svg {
+  width: 12px;
+  height: 12px;
+  color: var(--accent);
+}
+
+.hm-stat-pill strong {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.home-heatmap-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(7, 1fr);
+  grid-auto-columns: minmax(10px, 1fr);
+  gap: 4px;
+  overflow-x: auto;
+  padding: 2px 0;
+}
+
+.hm-cell {
+  display: block;
+  aspect-ratio: 1 / 1;
+  min-width: 10px;
+  border-radius: 3px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  transition: transform var(--transition-fast), border-color var(--transition-fast);
+}
+
+.home-heatmap-grid .hm-cell:hover {
+  transform: scale(1.22);
+  border-color: var(--accent-border);
+}
+
+.hm-cell.hm-l0 { background: var(--bg-input); }
+.hm-cell.hm-l1 { background: color-mix(in srgb, var(--accent) 26%, var(--bg-input)); border-color: transparent; }
+.hm-cell.hm-l2 { background: color-mix(in srgb, var(--accent) 48%, var(--bg-input)); border-color: transparent; }
+.hm-cell.hm-l3 { background: color-mix(in srgb, var(--accent) 74%, var(--bg-input)); border-color: transparent; }
+.hm-cell.hm-l4 { background: var(--accent); border-color: transparent; box-shadow: 0 0 8px var(--accent-glow); }
+.hm-cell.hm-today { outline: 1.5px solid var(--text-primary); outline-offset: 1px; }
+
+.home-heatmap-legend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.home-heatmap-legend .hm-cell {
+  width: 10px;
+  height: 10px;
+  aspect-ratio: auto;
 }
 
 /* Context Panels */

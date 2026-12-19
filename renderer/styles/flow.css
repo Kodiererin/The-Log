@@ -1,0 +1,476 @@
+/* ─────────────────────────────────────────────────────────────
+   FLOW.CSS — Flow Studio (Focus Timer & Ambient Soundscapes)
+   ───────────────────────────────────────────────────────────── */
+
+.flow-picker-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.titlebar-flow-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  font-family: var(--font);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.titlebar-flow-btn:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.titlebar-flow-btn svg {
+  width: 13.5px;
+  height: 13.5px;
+  flex-shrink: 0;
+}
+
+.titlebar-flow-btn.is-running {
+  background: var(--accent-dim);
+  border-color: var(--accent-border);
+  color: var(--accent);
+  box-shadow: 0 0 14px var(--accent-glow);
+}
+
+.titlebar-flow-btn.is-sound-on:not(.is-running) {
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.flow-pill-label {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+/* Mini animated equalizer bars inside titlebar pill */
+.flow-eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 1.5px;
+  height: 10px;
+}
+
+.flow-eq span {
+  display: block;
+  width: 2px;
+  border-radius: 99px;
+  background: var(--accent);
+  animation: flowEqBounce 0.9s ease-in-out infinite;
+}
+
+.flow-eq span:nth-child(1) { height: 4px; animation-delay: 0s; }
+.flow-eq span:nth-child(2) { height: 9px; animation-delay: 0.2s; }
+.flow-eq span:nth-child(3) { height: 6px; animation-delay: 0.4s; }
+
+@keyframes flowEqBounce {
+  0%, 100% { transform: scaleY(0.45); opacity: 0.7; }
+  50%      { transform: scaleY(1);    opacity: 1; }
+}
+
+/* ── Flow Popover Panel ────────────────────────────────────── */
+.flow-popover {
+  position: absolute;
+  top: calc(100% + 9px);
+  right: 0;
+  width: 308px;
+  padding: 16px;
+  border-radius: var(--radius-xl);
+  background: var(--bg-glass);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-xl), inset 0 1px 0 var(--highlight-top);
+  z-index: 10060;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: popIn 0.16s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.flow-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.flow-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.flow-title-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--accent-gradient);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 10px var(--accent-glow);
+}
+
+.flow-title-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.flow-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.15;
+}
+
+.flow-subtitle {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.flow-session-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 99px;
+  background: var(--accent-dim);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.flow-session-badge svg {
+  width: 11px;
+  height: 11px;
+}
+
+/* Preset Pills */
+.flow-presets {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+}
+
+.flow-preset-btn {
+  padding: 5px 4px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.flow-preset-btn:hover {
+  color: var(--text-primary);
+}
+
+.flow-preset-btn.active {
+  background: var(--accent-gradient);
+  color: #fff;
+  box-shadow: 0 2px 8px var(--accent-glow);
+}
+
+/* Circular Ring Timer */
+.flow-ring-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 146px;
+}
+
+.flow-ring-svg {
+  width: 138px;
+  height: 138px;
+  transform: rotate(-90deg);
+}
+
+.flow-ring-track {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 7;
+}
+
+.flow-ring-progress {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 7;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.35s linear;
+  filter: drop-shadow(0 0 8px var(--accent-glow));
+}
+
+.flow-ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.flow-time-display {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.8px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+  line-height: 1.05;
+}
+
+.flow-mode-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.flow-step-controls {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px;
+  pointer-events: none;
+}
+
+.flow-step-btn {
+  pointer-events: auto;
+  padding: 4px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  font-family: var(--font);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.flow-step-btn:hover {
+  background: var(--bg-hover);
+  border-color: var(--accent-border);
+  color: var(--text-primary);
+}
+
+/* Primary Controls */
+.flow-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.flow-primary-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 36px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--accent-gradient);
+  color: #fff;
+  font-family: var(--font);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 4px 14px var(--accent-glow);
+  transition: transform var(--transition-fast), filter var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.flow-primary-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+}
+
+.flow-primary-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.flow-icon-action {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.flow-icon-action:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.flow-icon-action svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Soundscape Section */
+.flow-sound-section {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.flow-sound-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.flow-sound-header span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.flow-sound-header svg {
+  width: 12px;
+  height: 12px;
+  color: var(--accent);
+}
+
+.flow-sound-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.flow-sound-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.flow-sound-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.flow-sound-btn.active {
+  background: var(--accent-dim);
+  border-color: var(--accent-border);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.flow-sound-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.flow-volume-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.flow-volume-btn {
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.flow-volume-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.flow-volume-btn svg {
+  width: 13.5px;
+  height: 13.5px;
+}
+
+#flow-volume-slider {
+  flex: 1;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--border-strong);
+  outline: none;
+  cursor: pointer;
+}
+
+#flow-volume-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent-glow);
+  border: 2px solid var(--bg-elevated);
+  cursor: pointer;
+}
+
+.flow-volume-pct {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  min-width: 30px;
+  text-align: right;
+}

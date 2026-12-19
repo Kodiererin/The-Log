@@ -35,6 +35,7 @@
   <link rel="stylesheet" href="styles/sticky-notes.css" />
   <link rel="stylesheet" href="styles/workspace.css" />
   <link rel="stylesheet" href="styles/calendar.css" />
+  <link rel="stylesheet" href="styles/flow.css" />
 </head>
 <body class="theme-dark">
 
@@ -80,6 +81,81 @@
         </button>
       </div>
 
+      <div class="flow-picker-wrap">
+        <button id="btn-topbar-flow" class="titlebar-flow-btn" type="button" title="Flow Studio — Focus Timer & Ambient Sounds (Ctrl+Shift+P)">
+          <i data-lucide="timer"></i>
+          <span id="flow-pill-label" class="flow-pill-label">Flow</span>
+          <span id="flow-pill-eq" class="flow-eq hidden" aria-hidden="true"><span></span><span></span><span></span></span>
+        </button>
+        <div id="flow-popover" class="flow-popover hidden" role="dialog" aria-label="Flow Studio">
+          <div class="flow-header">
+            <div class="flow-title-group">
+              <div class="flow-title-icon"><i data-lucide="headphones"></i></div>
+              <div>
+                <div class="flow-title">Flow Studio</div>
+                <div class="flow-subtitle">Offline timer &amp; ambient audio</div>
+              </div>
+            </div>
+            <div class="flow-session-badge" title="Completed focus sessions">
+              <i data-lucide="flame"></i>
+              <span id="flow-sessions-count">0</span>
+            </div>
+          </div>
+
+          <div class="flow-presets">
+            <button type="button" class="flow-preset-btn active" data-preset="focus">25m</button>
+            <button type="button" class="flow-preset-btn" data-preset="deep">50m</button>
+            <button type="button" class="flow-preset-btn" data-preset="break">5m</button>
+            <button type="button" class="flow-preset-btn" data-preset="rest">15m</button>
+          </div>
+
+          <div class="flow-ring-wrap">
+            <svg class="flow-ring-svg" viewBox="0 0 132 132">
+              <circle class="flow-ring-track" cx="66" cy="66" r="58"></circle>
+              <circle id="flow-ring-progress" class="flow-ring-progress" cx="66" cy="66" r="58"></circle>
+            </svg>
+            <div class="flow-ring-center">
+              <span id="flow-time-display" class="flow-time-display">25:00</span>
+              <span id="flow-mode-label" class="flow-mode-label">Focus</span>
+            </div>
+            <div class="flow-step-controls">
+              <button id="btn-flow-minus" class="flow-step-btn" type="button" title="Decrease 5 minutes">-5m</button>
+              <button id="btn-flow-plus" class="flow-step-btn" type="button" title="Increase 5 minutes">+5m</button>
+            </div>
+          </div>
+
+          <div class="flow-actions">
+            <button id="btn-flow-toggle" class="flow-primary-btn" type="button">
+              <i id="flow-toggle-icon" data-lucide="play"></i>
+              <span id="flow-toggle-label">Start Session</span>
+            </button>
+            <button id="btn-flow-reset" class="flow-icon-action" type="button" title="Reset timer">
+              <i data-lucide="rotate-ccw"></i>
+            </button>
+          </div>
+
+          <div class="flow-sound-section">
+            <div class="flow-sound-header">
+              <span><i data-lucide="waves"></i> Ambient Soundscapes</span>
+              <span>Synthesized Offline</span>
+            </div>
+            <div class="flow-sound-grid">
+              <button type="button" class="flow-sound-btn" data-sound="rain"><i data-lucide="cloud-rain"></i> Rain</button>
+              <button type="button" class="flow-sound-btn" data-sound="ocean"><i data-lucide="waves"></i> Ocean</button>
+              <button type="button" class="flow-sound-btn" data-sound="wind"><i data-lucide="wind"></i> Wind</button>
+              <button type="button" class="flow-sound-btn" data-sound="drone"><i data-lucide="radio"></i> Lo-Fi Drone</button>
+            </div>
+            <div class="flow-volume-row">
+              <button id="btn-flow-mute" class="flow-volume-btn" type="button" title="Mute / Unmute">
+                <i id="flow-volume-icon" data-lucide="volume-2"></i>
+              </button>
+              <input id="flow-volume-slider" type="range" min="0" max="100" value="45" aria-label="Ambient sound volume" />
+              <span id="flow-volume-pct" class="flow-volume-pct">45%</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="accent-picker-wrap">
         <button id="btn-topbar-accent" class="titlebar-nav-icon-btn" type="button" title="Accent Color Theme">
           <i data-lucide="palette"></i>
@@ -122,136 +198,143 @@
   <!-- ─── App Layout ─────────────────────────────────────── -->
   <div id="app-layout">
 
-    <!-- Sidebar -->
+    <!-- Sidebar: Activity Rail + Notebooks Drawer -->
     <aside id="sidebar">
-      <div id="sidebar-header">
-        <div id="workspace-name">
-          <span class="workspace-icon cairn-mini-mark" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-              <rect x="6" y="4" width="12" height="4.2" rx="2.1" fill="#ffffff" opacity="0.96"/>
-              <rect x="3.5" y="9.9" width="14" height="4.2" rx="2.1" fill="#ffffff" opacity="0.8"/>
-              <rect x="5" y="15.8" width="15.5" height="4.2" rx="2.1" fill="#ffffff" opacity="0.6"/>
-            </svg>
-          </span>
-          <div class="workspace-meta">
-            <span class="workspace-label">Cairn</span>
-            <span class="workspace-sub">Offline Vault</span>
+      <!-- Left Icon Activity Rail (zero scroll, instant access) -->
+      <div class="sidebar-rail" role="navigation" aria-label="Primary navigation">
+        <div class="rail-group">
+          <div id="workspace-name" class="rail-brand" data-tooltip="Cairn · Offline Vault" title="Cairn · Offline Vault">
+            <span class="workspace-icon cairn-mini-mark" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+                <rect x="6" y="4" width="12" height="4.2" rx="2.1" fill="#ffffff" opacity="0.96"/>
+                <rect x="3.5" y="9.9" width="14" height="4.2" rx="2.1" fill="#ffffff" opacity="0.82"/>
+                <rect x="5" y="15.8" width="15.5" height="4.2" rx="2.1" fill="#ffffff" opacity="0.62"/>
+              </svg>
+            </span>
+            <span class="rail-sr-label">Cairn</span>
           </div>
-        </div>
-        <div id="sidebar-primary-actions">
-          <button id="btn-new-folder" class="icon-btn" type="button" title="New Folder"><i data-lucide="folder-plus"></i></button>
-          <button id="btn-new-page" class="sidebar-new-page-btn" type="button" title="New Page (Ctrl+N)">
-            <i data-lucide="plus"></i>
-            <span>New</span>
-          </button>
-        </div>
-      </div>
 
-      <div id="sidebar-quick-bar">
-        <button id="btn-search" class="sidebar-quick-btn" type="button" title="Search (Ctrl+K)">
-          <i data-lucide="search"></i>
-          <span>Search</span>
-        </button>
-        <button id="btn-daily-note" class="sidebar-quick-btn" type="button" title="Today's Daily Note">
-          <i data-lucide="calendar"></i>
-          <span>Today</span>
-        </button>
-        <button id="btn-templates" class="sidebar-quick-btn" type="button" title="Page Templates">
-          <i data-lucide="layout-template"></i>
-          <span>Templates</span>
-        </button>
-        <button id="btn-import-md" class="sidebar-quick-btn" type="button" title="Import Markdown">
-          <i data-lucide="file-down"></i>
-          <span>Import</span>
-        </button>
-      </div>
-
-      <div id="sidebar-filter-bar">
-        <div class="sidebar-filter-input-wrap">
-          <i data-lucide="search" class="sidebar-filter-icon"></i>
-          <input id="sidebar-filter-input" type="text" placeholder="Filter pages &amp; folders…" autocomplete="off" spellcheck="false" />
-          <button id="btn-sidebar-filter-clear" class="sidebar-filter-clear hidden" type="button" title="Clear filter" aria-label="Clear filter">×</button>
-        </div>
-      </div>
-
-      <nav id="sidebar-nav">
-        <div class="sidebar-views-group">
-          <button id="btn-home-view" class="sidebar-view-pill sidebar-view-pill-wide" type="button" title="Cairn Home Dashboard">
+          <button id="btn-home-view" class="rail-btn" type="button" data-tooltip="Home Dashboard" title="Home Dashboard" aria-label="Home Dashboard">
             <i data-lucide="home"></i>
-            <span>Home Dashboard</span>
+            <span class="rail-sr-label">Home</span>
           </button>
-          <button id="btn-smart-tasks" class="sidebar-view-pill" type="button" title="All checklist tasks across notebooks">
+          <button id="btn-daily-note" class="rail-btn" type="button" data-tooltip="Today's Note (Ctrl+D)" title="Today's Note (Ctrl+D)" aria-label="Today's Note">
+            <i data-lucide="calendar-days"></i>
+            <span class="rail-sr-label">Today's Note</span>
+          </button>
+          <button id="btn-smart-tasks" class="rail-btn" type="button" data-tooltip="Action Items" title="Action Items" aria-label="Action Items">
             <i data-lucide="check-circle-2"></i>
-            <span>Action Items</span>
-            <span id="tasks-open-badge" class="sidebar-count-pill hidden">0</span>
+            <span class="rail-sr-label">Action Items</span>
+            <span id="tasks-open-badge" class="rail-badge hidden">0</span>
           </button>
-          <button id="btn-smart-views" class="sidebar-view-pill" type="button" title="Recent, Unfiled, Diagrams & Tags">
-            <i data-lucide="layers"></i>
-            <span>Smart Views</span>
-          </button>
-          <button id="btn-calendar-view" class="sidebar-view-pill sidebar-view-pill-wide" type="button" title="Calendar — Plan future goals, milestones & events">
+          <button id="btn-calendar-view" class="rail-btn" type="button" data-tooltip="Calendar &amp; Plans" title="Calendar &amp; Plans" aria-label="Calendar &amp; Plans">
             <i data-lucide="calendar"></i>
-            <span>Calendar &amp; Plans</span>
-            <span id="calendar-today-badge" class="sidebar-count-pill hidden">0</span>
+            <span class="rail-sr-label">Calendar</span>
+            <span id="calendar-today-badge" class="rail-badge hidden">0</span>
+          </button>
+          <button id="btn-smart-views" class="rail-btn" type="button" data-tooltip="Smart Views" title="Smart Views" aria-label="Smart Views">
+            <i data-lucide="layers"></i>
+            <span class="rail-sr-label">Smart Views</span>
+          </button>
+          <button id="btn-graph-view" class="rail-btn" type="button" data-tooltip="Knowledge Graph (Ctrl+Shift+G)" title="Knowledge Graph (Ctrl+Shift+G)" aria-label="Knowledge Graph">
+            <i data-lucide="git-merge"></i>
+            <span class="rail-sr-label">Knowledge Graph</span>
+          </button>
+
+          <div class="rail-divider"></div>
+
+          <button id="btn-templates" class="rail-btn" type="button" data-tooltip="Templates" title="Page Templates" aria-label="Page Templates">
+            <i data-lucide="layout-template"></i>
+            <span class="rail-sr-label">Templates</span>
+          </button>
+          <button id="btn-import-md" class="rail-btn" type="button" data-tooltip="Import Markdown" title="Import Markdown" aria-label="Import Markdown">
+            <i data-lucide="file-down"></i>
+            <span class="rail-sr-label">Import MD</span>
           </button>
         </div>
 
-        <div class="nav-section-label nav-section-row" id="recent-section-label" style="display:none;">
-          <span><i data-lucide="clock" style="width:10px;height:10px;margin-right:4px;"></i>Recent</span>
+        <div class="rail-group rail-bottom">
+          <button id="btn-vault-settings" class="rail-btn" type="button" data-tooltip="Vault &amp; Security" title="Vault Lock &amp; Auto-Backup" aria-label="Vault &amp; Security">
+            <i data-lucide="shield"></i>
+            <span class="rail-sr-label">Vault</span>
+          </button>
+          <button id="btn-trash" class="rail-btn" type="button" data-tooltip="Trash" title="View Trash" aria-label="Trash">
+            <i data-lucide="trash-2"></i>
+            <span class="rail-sr-label">Trash</span>
+            <span id="trash-count-badge" class="rail-badge rail-badge-danger hidden">0</span>
+          </button>
+          <button id="btn-export-backup" class="rail-btn" type="button" data-tooltip="Export Backup" title="Export offline backup JSON" aria-label="Export Backup">
+            <i data-lucide="download"></i>
+            <span class="rail-sr-label">Export</span>
+          </button>
+          <button id="btn-import-backup" class="rail-btn" type="button" data-tooltip="Restore Backup" title="Restore offline backup JSON" aria-label="Restore Backup">
+            <i data-lucide="upload"></i>
+            <span class="rail-sr-label">Restore</span>
+          </button>
+          <button id="btn-theme" class="rail-btn" type="button" data-tooltip="Switch Theme" title="Switch Theme" aria-label="Switch Theme">
+            <i data-lucide="moon"></i>
+            <span class="rail-sr-label">Dark</span>
+          </button>
         </div>
-        <ul id="recent-list"></ul>
+      </div>
 
-        <div class="nav-section-label" id="bookmarks-section-label" style="display:none;">
-          <i data-lucide="pin" style="width:10px;height:10px;margin-right:4px;"></i>
-          Pinned Pages
-        </div>
-        <ul id="bookmarks-list"></ul>
-
-        <div class="nav-section-label nav-section-row">
-          <span>Workspace</span>
-          <div class="nav-section-actions">
-            <button id="btn-toggle-all-folders" class="sidebar-sort-btn" type="button" title="Collapse or expand all folders">
-              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 13 12 18 17 13"></polyline><polyline points="7 6 12 11 17 6"></polyline></svg>
-            </button>
-            <button id="btn-workspace-sort" class="sidebar-sort-btn" type="button" title="Change workspace sort order">
-              <i data-lucide="arrow-up-down"></i>
-              <span id="workspace-sort-label">Manual</span>
+      <!-- Right Dedicated Notebooks & Pages Pane (starts at the very top!) -->
+      <div class="sidebar-pane">
+        <div id="sidebar-header">
+          <div class="sidebar-pane-title">
+            <span class="workspace-label">Notebooks</span>
+          </div>
+          <div id="sidebar-primary-actions">
+            <button id="btn-new-folder" class="sidebar-header-icon-btn" type="button" title="New Folder (Ctrl+Shift+N)"><i data-lucide="folder-plus"></i></button>
+            <button id="btn-new-page" class="sidebar-new-page-btn" type="button" title="New Page (Ctrl+N)">
+              <i data-lucide="plus"></i>
+              <span>New</span>
             </button>
           </div>
         </div>
-        <ul id="pages-list"></ul>
 
-        <div class="nav-section-label nav-section-row hidden" id="archived-section-label">
-          <span><i data-lucide="archive" style="width:10px;height:10px;margin-right:4px;"></i>Archived</span>
+        <div id="sidebar-filter-bar">
+          <div class="sidebar-filter-input-wrap">
+            <i data-lucide="search" class="sidebar-filter-icon"></i>
+            <input id="sidebar-filter-input" type="text" placeholder="Filter notebooks…" autocomplete="off" spellcheck="false" />
+            <button id="btn-sidebar-filter-clear" class="sidebar-filter-clear hidden" type="button" title="Clear filter" aria-label="Clear filter">×</button>
+            <button id="btn-search" class="sidebar-global-search-btn" type="button" title="Quick Search (Ctrl+K)">⌘K</button>
+          </div>
         </div>
-        <ul id="archived-list" class="hidden"></ul>
-      </nav>
 
-      <div id="sidebar-footer">
-        <div class="sidebar-footer-nav">
-          <button id="btn-graph-view" class="sidebar-footer-btn" type="button" title="Knowledge Graph View">
-            <i data-lucide="git-merge"></i><span>Knowledge Graph</span>
+        <nav id="sidebar-nav">
+          <div class="nav-section-label" id="bookmarks-section-label" style="display:none;">
+            <span>Pinned</span>
+          </div>
+          <ul id="bookmarks-list"></ul>
+
+          <div class="nav-section-label nav-section-row">
+            <span>Workspace</span>
+            <div class="nav-section-actions">
+              <button id="btn-toggle-all-folders" class="sidebar-sort-btn" type="button" title="Collapse or expand all folders">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 13 12 18 17 13"></polyline><polyline points="7 6 12 11 17 6"></polyline></svg>
+              </button>
+              <button id="btn-workspace-sort" class="sidebar-sort-btn" type="button" title="Change workspace sort order">
+                <i data-lucide="arrow-up-down"></i>
+                <span id="workspace-sort-label">Manual</span>
+              </button>
+            </div>
+          </div>
+          <ul id="pages-list"></ul>
+
+          <div class="nav-section-label nav-section-row hidden" id="archived-section-label">
+            <span>Archived</span>
+          </div>
+          <ul id="archived-list" class="hidden"></ul>
+
+          <div class="sidebar-section-divider sidebar-recent-divider"></div>
+
+          <button type="button" class="nav-section-label nav-section-row nav-collapsible-label" id="recent-section-label" style="display:none;" title="Toggle Recent pages">
+            <span>Recent</span>
+            <i data-lucide="chevron-down" class="nav-collapse-chevron"></i>
           </button>
-          <button id="btn-vault-settings" class="sidebar-footer-btn" type="button" title="Vault Lock & Auto-Backup Settings">
-            <i data-lucide="shield"></i><span>Vault & Backup</span>
-          </button>
-          <button id="btn-trash" class="sidebar-footer-btn" type="button" title="View Trash">
-            <i data-lucide="trash-2"></i>
-            <span>Trash</span>
-            <span id="trash-count-badge" class="sidebar-count-pill hidden">0</span>
-          </button>
-        </div>
-        <div class="sidebar-footer-utils">
-          <button id="btn-export-backup" class="sidebar-util-btn" type="button" title="Export offline backup JSON">
-            <i data-lucide="download"></i><span>Export</span>
-          </button>
-          <button id="btn-import-backup" class="sidebar-util-btn" type="button" title="Import offline backup JSON">
-            <i data-lucide="upload"></i><span>Import</span>
-          </button>
-          <button id="btn-theme" class="sidebar-util-btn" type="button" title="Switch Theme">
-            <i data-lucide="moon"></i><span>Dark Mode</span>
-          </button>
-        </div>
+          <ul id="recent-list"></ul>
+        </nav>
       </div>
     </aside>
 
@@ -306,6 +389,27 @@
 
               <!-- Live Workspace Stats Strip -->
               <div id="home-stats-grid" class="home-stats-grid"></div>
+
+              <!-- Writing Momentum & Activity Heatmap -->
+              <section id="home-activity-panel" class="home-panel home-activity-panel">
+                <div class="home-activity-top">
+                  <div class="home-panel-header">
+                    <h3><i data-lucide="activity"></i> Writing Momentum</h3>
+                    <span id="home-heatmap-caption" class="home-activity-caption">Last 14 weeks</span>
+                  </div>
+                  <div id="home-momentum-pills" class="home-momentum-pills"></div>
+                </div>
+                <div id="home-heatmap-grid" class="home-heatmap-grid" role="img" aria-label="Writing activity heatmap"></div>
+                <div class="home-heatmap-legend">
+                  <span>Less</span>
+                  <span class="hm-cell hm-l0"></span>
+                  <span class="hm-cell hm-l1"></span>
+                  <span class="hm-cell hm-l2"></span>
+                  <span class="hm-cell hm-l3"></span>
+                  <span class="hm-cell hm-l4"></span>
+                  <span>More</span>
+                </div>
+              </section>
 
               <!-- Live Context: Recent Notes + Upcoming Plans -->
               <div class="home-context-grid">
@@ -709,6 +813,7 @@
           <div class="shortcut-row"><span>Toggle Focus Mode</span><div class="shortcut-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>F</kbd></div></div>
           <div class="shortcut-row"><span>Toggle Knowledge Graph</span><div class="shortcut-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>G</kbd></div></div>
           <div class="shortcut-row"><span>Toggle Dark / Light Theme</span><div class="shortcut-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>T</kbd></div></div>
+          <div class="shortcut-row"><span>Toggle Flow Studio (Timer &amp; Sounds)</span><div class="shortcut-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>P</kbd></div></div>
           <div class="shortcut-row"><span>Open Keyboard Shortcuts</span><div class="shortcut-keys"><kbd>Ctrl</kbd><kbd>/</kbd></div></div>
         </div>
 
@@ -1009,5 +1114,6 @@
   <script src="sticky-notes.js" defer></script>
   <script src="workspace.js" defer></script>
   <script src="calendar.js" defer></script>
+  <script src="flow.js" defer></script>
 </body>
 </html>

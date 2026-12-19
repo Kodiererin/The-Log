@@ -19,7 +19,7 @@ const AppState = {
   splitPageId: null,
   activeFolderOverview: null,
   unlockedFolders: new Set(),
-  settings: { theme: 'dark', sidebarWidth: 260, workspaceSort: 'manual' },
+  settings: { theme: 'dark', sidebarWidth: 304, workspaceSort: 'manual' },
   activePage: null,
   activeView: 'empty',
   editorReady: false,
@@ -593,10 +593,14 @@ function showView(view) {
   const btnSmartViews = document.getElementById('btn-smart-views');
   const btnCalendar   = document.getElementById('btn-calendar-view');
   const btnHomeView   = document.getElementById('btn-home-view');
+  const btnGraphView  = document.getElementById('btn-graph-view');
+  const btnTrashView  = document.getElementById('btn-trash');
   if (btnSmartTasks) btnSmartTasks.classList.toggle('active', view === 'tasks-view');
   if (btnSmartViews) btnSmartViews.classList.toggle('active', view === 'smart-view');
   if (btnCalendar)   btnCalendar.classList.toggle('active', view === 'calendar-view');
   if (btnHomeView)   btnHomeView.classList.toggle('active', view === 'empty');
+  if (btnGraphView)  btnGraphView.classList.toggle('active', view === 'graph');
+  if (btnTrashView)  btnTrashView.classList.toggle('active', view === 'trash');
 
   AppState.activeView = view;
 
@@ -724,7 +728,8 @@ function renderHomeDashboard() {
   const statsGrid = document.getElementById('home-stats-grid');
   const recentList = document.getElementById('home-recent-list');
   const plansList = document.getElementById('home-plans-list');
-  if (!statsGrid && !recentList && !plansList) return;
+  const heatmapGrid = document.getElementById('home-heatmap-grid');
+  if (!statsGrid && !recentList && !plansList && !heatmapGrid) return;
 
   const now = new Date();
   const hour = now.getHours();
@@ -840,6 +845,77 @@ function renderHomeDashboard() {
         });
         plansList.appendChild(btn);
       });
+    }
+  }
+
+  // Writing Momentum Heatmap & Streak Tracker (14 weeks = 98 days)
+  const momentumPills = document.getElementById('home-momentum-pills');
+  if (heatmapGrid || momentumPills) {
+    const dayCounts = {};
+    const addDay = (dateKey, amount = 1) => {
+      if (!dateKey) return;
+      dayCounts[dateKey] = (dayCounts[dateKey] || 0) + amount;
+    };
+
+    let totalWords = 0;
+    unlockedPages.forEach(p => {
+      if (p.createdAt) addDay(getLocalDateString(new Date(p.createdAt)), 1);
+      if (p.updatedAt) addDay(getLocalDateString(new Date(p.updatedAt)), 1);
+      const plain = extractPlainText(p.content || '').trim();
+      if (plain.length > 0) totalWords += plain.split(/\s+/).filter(Boolean).length;
+    });
+
+    Object.values(AppState.snapshots || {}).forEach(snaps => {
+      if (!Array.isArray(snaps)) return;
+      snaps.forEach(s => {
+        if (s && s.createdAt) addDay(getLocalDateString(new Date(s.createdAt)), 1);
+      });
+    });
+
+    (AppState.calendarPlans || []).forEach(plan => {
+      if (plan && plan.completed && plan.date) addDay(plan.date, 2);
+    });
+
+    const flowStats = (AppState.settings && AppState.settings.flowStats) || { totalSessions: 0, totalMinutes: 0, byDate: {} };
+    Object.entries(flowStats.byDate || {}).forEach(([dk, count]) => {
+      addDay(dk, Math.max(1, Number(count) || 0) * 2);
+    });
+
+    // Calculate current streak (consecutive days ending today or yesterday)
+    let streak = 0;
+    const cursor = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (!dayCounts[getLocalDateString(cursor)]) {
+      cursor.setDate(cursor.getDate() - 1);
+    }
+    while (dayCounts[getLocalDateString(cursor)] > 0 && streak < 365) {
+      streak++;
+      cursor.setDate(cursor.getDate() - 1);
+    }
+
+    if (momentumPills) {
+      momentumPills.innerHTML = `
+        <span class="hm-stat-pill"><i data-lucide="flame"></i><strong>${streak}d</strong> streak</span>
+        <span class="hm-stat-pill"><i data-lucide="book-open"></i><strong>${totalWords.toLocaleString()}</strong> words</span>
+        <span class="hm-stat-pill"><i data-lucide="zap"></i><strong>${flowStats.totalSessions || 0}</strong> focus</span>
+      `;
+    }
+
+    if (heatmapGrid) {
+      heatmapGrid.innerHTML = '';
+      const totalDays = 98; // 14 columns x 7 rows
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (totalDays - 1));
+      for (let i = 0; i < totalDays; i++) {
+        const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+        const dk = getLocalDateString(d);
+        const count = dayCounts[dk] || 0;
+        const level = count === 0 ? 0 : count === 1 ? 1 : count <= 3 ? 2 : count <= 5 ? 3 : 4;
+        const cell = document.createElement('span');
+        cell.className = `hm-cell hm-l${level}`;
+        const label = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+        cell.title = count === 0 ? `${label}: No activity` : `${label}: ${count} activity point${count === 1 ? '' : 's'}`;
+        if (dk === todayStr) cell.classList.add('hm-today');
+        heatmapGrid.appendChild(cell);
+      }
     }
   }
 
@@ -1111,6 +1187,11 @@ function initKeyboardShortcuts() {
       }
       return;
     }
+    if (mod && e.shiftKey && !e.altKey && key === 'p') {
+      e.preventDefault();
+      if (window.FlowModule) window.FlowModule.togglePopover();
+      return;
+    }
     if ((mod && e.key === '/') || e.key === 'F1') {
       e.preventDefault();
       const sc = document.getElementById('shortcuts-overlay');
@@ -1119,6 +1200,10 @@ function initKeyboardShortcuts() {
       return;
     }
     if (e.key === 'Escape') {
+      const flowPop = document.getElementById('flow-popover');
+      if (flowPop && !flowPop.classList.contains('hidden')) { flowPop.classList.add('hidden'); return; }
+      const accentPop = document.getElementById('accent-popover');
+      if (accentPop && !accentPop.classList.contains('hidden')) { accentPop.classList.add('hidden'); return; }
       const fs = document.getElementById('folder-settings-overlay');
       if (fs && !fs.classList.contains('hidden')) { fs.classList.add('hidden'); return; }
       const vs = document.getElementById('vault-settings-overlay');
@@ -1280,6 +1365,16 @@ async function initApp() {
   if (window.StickyNotesModule) window.StickyNotesModule.init();
   if (window.WorkspaceModule)   window.WorkspaceModule.init();
   if (window.CalendarModule)    window.CalendarModule.init();
+  if (window.FlowModule)        window.FlowModule.init();
+
+  const recentLabelToggle = document.getElementById('recent-section-label');
+  const recentListEl = document.getElementById('recent-list');
+  if (recentLabelToggle && recentListEl) {
+    recentLabelToggle.addEventListener('click', () => {
+      const collapsed = recentListEl.classList.toggle('is-collapsed');
+      recentLabelToggle.classList.toggle('is-collapsed', collapsed);
+    });
+  }
 
   document.getElementById('btn-new-page').addEventListener('click', createNewPageAndNavigate);
   document.getElementById('btn-create-first').addEventListener('click', createNewPageAndNavigate);

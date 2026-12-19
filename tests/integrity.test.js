@@ -50,6 +50,7 @@ test('All static getElementById calls in renderer scripts exist in renderer/inde
     'renderer/outline.js',
     'renderer/sticky-notes.js',
     'renderer/workspace.js',
+    'renderer/flow.js',
   ];
 
   const dynamicIds = new Set([
@@ -75,7 +76,7 @@ test('All static getElementById calls in renderer scripts exist in renderer/inde
 });
 
 test('All CSS variables are defined, offline font only, and print stylesheet exists', () => {
-  const cssFiles = ['main.css', 'titlebar.css', 'sidebar.css', 'editor.css', 'diagram.css', 'sticky-notes.css', 'workspace.css'];
+  const cssFiles = ['main.css', 'titlebar.css', 'sidebar.css', 'editor.css', 'diagram.css', 'sticky-notes.css', 'workspace.css', 'flow.css'];
   const allCss = cssFiles.map(f => fs.readFileSync(path.join(root, 'renderer/styles', f), 'utf8')).join('\n');
 
   assert.equal(allCss.includes('https://fonts.googleapis.com'), false);
@@ -108,6 +109,7 @@ test('All data-lucide icons exist in bundled renderer/libs/lucide.min.js', () =>
     fs.readFileSync(path.join(root, 'renderer/editor.js'), 'utf8'),
     fs.readFileSync(path.join(root, 'renderer/sticky-notes.js'), 'utf8'),
     fs.readFileSync(path.join(root, 'renderer/workspace.js'), 'utf8'),
+    fs.readFileSync(path.join(root, 'renderer/flow.js'), 'utf8'),
   ];
 
   const iconRegex = /data-lucide="([a-z0-9-]+)"/g;

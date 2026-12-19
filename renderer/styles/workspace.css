@@ -90,15 +90,6 @@
   height: 10px;
 }
 
-#recent-list,
-#archived-list {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  margin-bottom: 4px;
-}
-
 /* Folder Color Accent & Nested Sub-folders */
 .folder-color-dot {
   width: 7px;
