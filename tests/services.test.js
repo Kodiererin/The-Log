@@ -41,10 +41,11 @@ test('writeRollingBackup writes today snapshot and prunes older files beyond max
     assert.equal(res.ok, true);
     assert.ok(fs.existsSync(res.filePath));
 
-    const remaining = fs.readdirSync(tmpDir).filter(f => f.startsWith('The-Logs-AutoBackup-')).sort();
+    const remaining = fs.readdirSync(tmpDir).filter(f => /^(Cairn|The-Logs)-AutoBackup-/.test(f)).sort();
     assert.equal(remaining.length, 3);
     assert.equal(remaining.includes('The-Logs-AutoBackup-2026-11-01.json'), false);
     assert.equal(remaining.includes('The-Logs-AutoBackup-2026-11-02.json'), false);
+    assert.ok(remaining.some(f => f.startsWith('Cairn-AutoBackup-')));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

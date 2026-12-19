@@ -31,7 +31,7 @@ test('ensureValidUserData recovers corrupt config.json from installer data backu
     const res = installRecovery.ensureValidUserData({ userDataDir, installGuardDir });
     assert.equal(res.restored, true);
     assert.equal(res.reason, 'recovered-corrupt-config');
-    assert.equal(res.source, 'installer-backup');
+    assert.equal(res.source, 'installer-backup-legacy');
     assert.ok(fs.existsSync(path.join(userDataDir, res.corruptCopy)));
 
     const restored = JSON.parse(fs.readFileSync(path.join(userDataDir, 'config.json'), 'utf8'));

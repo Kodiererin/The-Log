@@ -78,7 +78,7 @@ function download(url, dest) {
 }
 
 async function main() {
-  console.log('\n📦 Downloading bundled libraries for The Logs...\n');
+  console.log('\n📦 Downloading bundled libraries for Cairn...\n');
   let ok = 0, fail = 0;
   for (const { url, out } of DOWNLOADS) {
     try {

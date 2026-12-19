@@ -77,7 +77,7 @@ const DiagramModule = (() => {
     "Edge" : 8`,
 
     mindmap: `mindmap
-  root((The Logs))
+  root((Cairn))
     Notes
       Rich text
       Headings

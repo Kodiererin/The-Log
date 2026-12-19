@@ -47,8 +47,8 @@ function handleStartupFailure(reason) {
         try {
           dialog.showMessageBoxSync({
             type: 'warning',
-            title: 'The Logs — Restoring Previous Version',
-            message: `The Logs v${app.getVersion()} encountered a startup error after installation.`,
+            title: 'Cairn — Restoring Previous Version',
+            message: `Cairn v${app.getVersion()} encountered a startup error after installation.`,
             detail: `Restoring your previous working version (${res.previousVersion}). All of your notes and data have been preserved safely.`,
             buttons: ['OK'],
           });
@@ -157,8 +157,8 @@ app.whenReady().then(() => {
       try {
         dialog.showMessageBoxSync({
           type: 'warning',
-          title: 'The Logs — Automatic Version Rollback',
-          message: `The Logs v${app.getVersion()} crashed repeatedly after installation.`,
+          title: 'Cairn — Automatic Version Rollback',
+          message: `Cairn v${app.getVersion()} crashed repeatedly after installation.`,
           detail: `Rolling back to ${rb.previousVersion || 'the previous version'} and restoring your backed-up data so nothing is lost.`,
           buttons: ['OK'],
         });

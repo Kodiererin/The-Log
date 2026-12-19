@@ -7,7 +7,7 @@
 const BackupService = (() => {
   function buildBackupPayload(state) {
     return {
-      appName: 'The Logs',
+      appName: 'Cairn',
       version: '1.0',
       exportedAt: new Date().toISOString(),
       pages: state.pages,

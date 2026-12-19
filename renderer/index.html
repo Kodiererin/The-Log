@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="The Logs — enterprise offline-first notes, diagrams, and sticky notes." />
-  <title>The Logs</title>
+  <meta name="description" content="Cairn — private offline-first knowledge vault for notes, diagrams, sticky notes, and plans." />
+  <title>Cairn</title>
 
   <!-- Local Inter font — no network needed -->
   <style>
@@ -42,16 +42,15 @@
   <header id="titlebar">
     <div id="titlebar-left">
       <div id="titlebar-logo">
-        <div class="titlebar-brand-mark">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
-            <polyline points="14 2 14 8 20 8"/>
-            <line x1="16" y1="13" x2="8" y2="13"/>
-            <line x1="16" y1="17" x2="8" y2="17"/>
+        <div class="titlebar-brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+            <rect x="6" y="4" width="12" height="4.2" rx="2.1" fill="currentColor" opacity="0.95"/>
+            <rect x="3.5" y="9.9" width="14" height="4.2" rx="2.1" fill="currentColor" opacity="0.78"/>
+            <rect x="5" y="15.8" width="15.5" height="4.2" rx="2.1" fill="currentColor" opacity="0.58"/>
           </svg>
         </div>
-        <span class="titlebar-brand-name">The Logs</span>
-        <span class="titlebar-workspace-pill">Workspace</span>
+        <span class="titlebar-brand-name">Cairn</span>
+        <span class="titlebar-workspace-pill">Vault</span>
       </div>
     </div>
 
@@ -79,6 +78,23 @@
         <button id="btn-quick-sticky" class="titlebar-nav-icon-btn" type="button" title="New Sticky Note">
           <i data-lucide="plus"></i>
         </button>
+      </div>
+
+      <div class="accent-picker-wrap">
+        <button id="btn-topbar-accent" class="titlebar-nav-icon-btn" type="button" title="Accent Color Theme">
+          <i data-lucide="palette"></i>
+        </button>
+        <div id="accent-popover" class="accent-popover hidden" role="menu" aria-label="Accent color palette">
+          <div class="accent-popover-label">Accent Theme</div>
+          <div class="accent-swatches">
+            <button type="button" class="accent-swatch" data-accent="indigo" title="Indigo" aria-label="Indigo accent"><span style="background: linear-gradient(135deg, #6366f1, #8b5cf6);"></span></button>
+            <button type="button" class="accent-swatch" data-accent="violet" title="Violet" aria-label="Violet accent"><span style="background: linear-gradient(135deg, #8b5cf6, #d946ef);"></span></button>
+            <button type="button" class="accent-swatch" data-accent="cyan" title="Cyan" aria-label="Cyan accent"><span style="background: linear-gradient(135deg, #06b6d4, #3b82f6);"></span></button>
+            <button type="button" class="accent-swatch" data-accent="emerald" title="Emerald" aria-label="Emerald accent"><span style="background: linear-gradient(135deg, #10b981, #14b8a6);"></span></button>
+            <button type="button" class="accent-swatch" data-accent="amber" title="Amber" aria-label="Amber accent"><span style="background: linear-gradient(135deg, #f59e0b, #f97316);"></span></button>
+            <button type="button" class="accent-swatch" data-accent="rose" title="Rose" aria-label="Rose accent"><span style="background: linear-gradient(135deg, #f43f5e, #ec4899);"></span></button>
+          </div>
+        </div>
       </div>
 
       <button id="btn-topbar-theme" class="titlebar-nav-icon-btn" type="button" title="Toggle Dark / Light Theme (Ctrl+Shift+T)">
@@ -110,9 +126,15 @@
     <aside id="sidebar">
       <div id="sidebar-header">
         <div id="workspace-name">
-          <span class="workspace-icon">📋</span>
+          <span class="workspace-icon cairn-mini-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+              <rect x="6" y="4" width="12" height="4.2" rx="2.1" fill="#ffffff" opacity="0.96"/>
+              <rect x="3.5" y="9.9" width="14" height="4.2" rx="2.1" fill="#ffffff" opacity="0.8"/>
+              <rect x="5" y="15.8" width="15.5" height="4.2" rx="2.1" fill="#ffffff" opacity="0.6"/>
+            </svg>
+          </span>
           <div class="workspace-meta">
-            <span class="workspace-label">The Logs</span>
+            <span class="workspace-label">Cairn</span>
             <span class="workspace-sub">Offline Vault</span>
           </div>
         </div>
@@ -154,6 +176,10 @@
 
       <nav id="sidebar-nav">
         <div class="sidebar-views-group">
+          <button id="btn-home-view" class="sidebar-view-pill sidebar-view-pill-wide" type="button" title="Cairn Home Dashboard">
+            <i data-lucide="home"></i>
+            <span>Home Dashboard</span>
+          </button>
           <button id="btn-smart-tasks" class="sidebar-view-pill" type="button" title="All checklist tasks across notebooks">
             <i data-lucide="check-circle-2"></i>
             <span>Action Items</span>
@@ -257,30 +283,57 @@
       <div id="workspace-stage">
         <div id="workspace-views">
 
-          <!-- Empty / Welcome State -->
+          <!-- Home / Workspace Dashboard State -->
           <div id="empty-state">
-            <div class="empty-state-inner">
-              <div class="empty-badge">
-                <i data-lucide="sparkles"></i>
-                <span>Offline Enterprise Workspace</span>
+            <div class="home-dashboard">
+              <div class="home-hero">
+                <div class="home-hero-left">
+                  <div class="empty-badge">
+                    <i data-lucide="sparkles"></i>
+                    <span>Cairn · Offline Knowledge Vault</span>
+                  </div>
+                  <h2 id="home-greeting">Welcome to Cairn</h2>
+                  <p id="home-date-sub">Capture notes, sketch ideas, link knowledge, and plan milestones — privately offline.</p>
+                </div>
+                <div class="empty-icon cairn-hero-mark" aria-hidden="true">
+                  <svg width="46" height="46" viewBox="0 0 24 24" fill="none">
+                    <rect x="6" y="3.5" width="12" height="4.4" rx="2.2" fill="currentColor" opacity="0.98"/>
+                    <rect x="3" y="9.8" width="14.5" height="4.4" rx="2.2" fill="currentColor" opacity="0.78"/>
+                    <rect x="4.8" y="16.1" width="16.2" height="4.4" rx="2.2" fill="currentColor" opacity="0.54"/>
+                  </svg>
+                </div>
               </div>
-              <div class="empty-icon">
-                <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">
-                  <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
-                  <polyline points="14 2 14 8 20 8"/>
-                  <line x1="8" y1="13" x2="16" y2="13"/>
-                  <line x1="8" y1="17" x2="13" y2="17"/>
-                </svg>
-              </div>
-              <h2>Welcome to The Logs</h2>
-              <p>Organize documentation, diagrams, and quick sticky notes in one distraction-free workspace.</p>
 
+              <!-- Live Workspace Stats Strip -->
+              <div id="home-stats-grid" class="home-stats-grid"></div>
+
+              <!-- Live Context: Recent Notes + Upcoming Plans -->
+              <div class="home-context-grid">
+                <section class="home-panel">
+                  <div class="home-panel-header">
+                    <h3><i data-lucide="clock"></i> Continue Writing</h3>
+                    <button id="btn-home-all-notes" class="home-link-btn" type="button">View all <i data-lucide="arrow-right"></i></button>
+                  </div>
+                  <div id="home-recent-list" class="home-recent-list"></div>
+                </section>
+
+                <section class="home-panel">
+                  <div class="home-panel-header">
+                    <h3><i data-lucide="calendar"></i> Upcoming Focus</h3>
+                    <button id="btn-home-open-calendar" class="home-link-btn" type="button">Calendar <i data-lucide="arrow-right"></i></button>
+                  </div>
+                  <div id="home-plans-list" class="home-plans-list"></div>
+                </section>
+              </div>
+
+              <!-- Quick Actions -->
+              <div class="home-section-heading">Quick Actions</div>
               <div class="welcome-actions-grid">
                 <button id="btn-create-first" class="welcome-card-btn primary" type="button">
                   <i data-lucide="file-plus"></i>
                   <div class="welcome-card-text">
                     <strong>New Page</strong>
-                    <span>Start writing with rich text & diagrams</span>
+                    <span>Write with rich text, diagrams &amp; sketches</span>
                   </div>
                   <kbd>Ctrl+N</kbd>
                 </button>
@@ -290,6 +343,7 @@
                     <strong>Today's Note</strong>
                     <span>Open or create today's daily log</span>
                   </div>
+                  <kbd>Ctrl+D</kbd>
                 </button>
                 <button id="btn-welcome-templates" class="welcome-card-btn" type="button">
                   <i data-lucide="layout-template"></i>
@@ -302,16 +356,24 @@
                   <i data-lucide="sticky-note"></i>
                   <div class="welcome-card-text">
                     <strong>Sticky Notes</strong>
-                    <span>Capture & pin quick OneNote-style notes</span>
+                    <span>Capture &amp; pin quick notes anywhere</span>
                   </div>
                   <kbd>Ctrl+Shift+S</kbd>
                 </button>
-                <button id="btn-welcome-calendar" class="welcome-card-btn welcome-card-wide" type="button">
-                  <i data-lucide="calendar"></i>
+                <button id="btn-welcome-calendar" class="welcome-card-btn" type="button">
+                  <i data-lucide="layers"></i>
                   <div class="welcome-card-text">
                     <strong>Calendar &amp; Plans</strong>
-                    <span>Schedule future plans, goals & milestones</span>
+                    <span>Schedule goals, sprints &amp; milestones</span>
                   </div>
+                </button>
+                <button id="btn-welcome-graph" class="welcome-card-btn" type="button">
+                  <i data-lucide="git-merge"></i>
+                  <div class="welcome-card-text">
+                    <strong>Knowledge Graph</strong>
+                    <span>Explore linked notes &amp; backlinks</span>
+                  </div>
+                  <kbd>Ctrl+Shift+G</kbd>
                 </button>
               </div>
             </div>
@@ -523,6 +585,9 @@
                 <span class="footer-divider">·</span>
                 <span id="reading-time">&lt; 1 min read</span>
               </div>
+              <div class="editor-footer-meta">
+                <span id="editor-footer-updated" class="editor-footer-updated"></span>
+              </div>
             </div>
           </div>
 
@@ -630,7 +695,7 @@
           <i data-lucide="keyboard"></i>
           <div>
             <h3>Keyboard Shortcuts</h3>
-            <p>Navigate, capture notes, and format faster across The Logs</p>
+            <p>Navigate, capture notes, and format faster across Cairn</p>
           </div>
         </div>
         <button id="btn-close-shortcuts" class="icon-btn" type="button" title="Close (Esc)"><i data-lucide="x"></i></button>
@@ -917,7 +982,7 @@
   <div id="vault-lock-overlay" class="hidden">
     <div class="vault-lock-card">
       <div class="vault-lock-icon"><i data-lucide="lock"></i></div>
-      <h2>The Logs Vault is Locked</h2>
+      <h2>Cairn Vault is Locked</h2>
       <p>Enter your passcode to unlock your offline workspace.</p>
       <form id="vault-unlock-form">
         <input id="vault-unlock-input" type="password" placeholder="Enter passcode…" autocomplete="off" />

@@ -592,9 +592,11 @@ function showView(view) {
   const btnSmartTasks = document.getElementById('btn-smart-tasks');
   const btnSmartViews = document.getElementById('btn-smart-views');
   const btnCalendar   = document.getElementById('btn-calendar-view');
+  const btnHomeView   = document.getElementById('btn-home-view');
   if (btnSmartTasks) btnSmartTasks.classList.toggle('active', view === 'tasks-view');
   if (btnSmartViews) btnSmartViews.classList.toggle('active', view === 'smart-view');
   if (btnCalendar)   btnCalendar.classList.toggle('active', view === 'calendar-view');
+  if (btnHomeView)   btnHomeView.classList.toggle('active', view === 'empty');
 
   AppState.activeView = view;
 
@@ -622,6 +624,7 @@ function showView(view) {
     if (calendarView) calendarView.classList.remove('hidden');
   } else {
     emptyState.classList.remove('hidden');
+    renderHomeDashboard();
   }
 }
 
@@ -674,7 +677,175 @@ async function navigateToPage(id) {
   updateBookmarkBtn(page.bookmarked || false);
 }
 
-// ── Theme ────────────────────────────────────────────────────
+// ── Theme & Accent Palettes ──────────────────────────────────
+const ACCENT_THEMES = ['indigo', 'violet', 'cyan', 'emerald', 'amber', 'rose'];
+
+function applyAccent(accent) {
+  const safeAccent = ACCENT_THEMES.includes(accent) ? accent : 'indigo';
+  if (document.body && document.body.dataset) {
+    document.body.dataset.accent = safeAccent;
+  } else if (document.body && document.body.setAttribute) {
+    document.body.setAttribute('data-accent', safeAccent);
+  }
+  AppState.settings.accent = safeAccent;
+  persistSettings();
+
+  document.querySelectorAll('.accent-swatch').forEach(btn => {
+    const isMatch = btn.dataset && btn.dataset.accent === safeAccent;
+    btn.classList.toggle('active', isMatch);
+  });
+}
+
+function formatRelativeTime(timestamp) {
+  if (!timestamp) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
+  if (diffSec < 60) return 'Just now';
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+  const days = Math.floor(diffSec / 86400);
+  if (days < 7) return `${days}d ago`;
+  return new Date(timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function formatPlanDateLabel(dateStr, todayStr) {
+  if (!dateStr) return '';
+  if (dateStr === todayStr) return 'Today';
+  const [ty, tm, td] = todayStr.split('-').map(Number);
+  const tom = new Date(ty, tm - 1, td + 1);
+  const tomStr = getLocalDateString(tom);
+  if (dateStr === tomStr) return 'Tomorrow';
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function renderHomeDashboard() {
+  const greetingEl = document.getElementById('home-greeting');
+  const dateSubEl = document.getElementById('home-date-sub');
+  const statsGrid = document.getElementById('home-stats-grid');
+  const recentList = document.getElementById('home-recent-list');
+  const plansList = document.getElementById('home-plans-list');
+  if (!statsGrid && !recentList && !plansList) return;
+
+  const now = new Date();
+  const hour = now.getHours();
+  const salutation = hour < 12 ? 'Good morning' : (hour < 18 ? 'Good afternoon' : 'Good evening');
+  const dateLabel = now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  const todayStr = getLocalDateString(now);
+
+  if (greetingEl) greetingEl.textContent = salutation;
+  if (dateSubEl) dateSubEl.textContent = `${dateLabel} · Everything stays private and offline in Cairn.`;
+
+  const isLocked = (folderId) => Boolean(folderId && window.WorkspaceModule && window.WorkspaceModule.isFolderLockedNow(folderId));
+  const unlockedPages = (AppState.pages || []).filter(p => !isLocked(p.folderId));
+
+  // Count open checklist tasks across unlocked pages
+  let openTaskCount = 0;
+  unlockedPages.forEach(p => {
+    if (!p.content || typeof p.content !== 'string' || !p.content.includes('"list":"unchecked"')) return;
+    try {
+      const parsed = JSON.parse(p.content);
+      const ops = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.ops) ? parsed.ops : []);
+      ops.forEach(op => {
+        if (op && op.attributes && op.attributes.list === 'unchecked') openTaskCount++;
+      });
+    } catch (_) {}
+  });
+
+  const upcomingPlans = (AppState.calendarPlans || [])
+    .filter(plan => {
+      if (!plan) return false;
+      const endDate = plan.endDate || plan.date || '';
+      return endDate >= todayStr && !plan.completed;
+    })
+    .sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.time || '99:99').localeCompare(b.time || '99:99'));
+
+  if (statsGrid) {
+    statsGrid.innerHTML = '';
+    const stats = [
+      { label: 'Pages', value: unlockedPages.length, icon: 'file-text', action: () => window.WorkspaceModule && window.WorkspaceModule.openSmartView('recent') },
+      { label: 'Notebooks', value: (AppState.folders || []).filter(f => !f.archived).length, icon: 'folder', action: () => window.WorkspaceModule && window.WorkspaceModule.openSmartView('unfiled') },
+      { label: 'Action Items', value: openTaskCount, icon: 'check-circle-2', action: () => window.WorkspaceModule && window.WorkspaceModule.openTasksView() },
+      { label: 'Sticky Notes', value: (AppState.stickyNotes || []).length, icon: 'sticky-note', action: () => window.StickyNotesModule && window.StickyNotesModule.openPanel() },
+      { label: 'Upcoming Plans', value: upcomingPlans.length, icon: 'calendar', action: () => window.CalendarModule && window.CalendarModule.open() },
+    ];
+    stats.forEach(stat => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'home-stat-card';
+      card.innerHTML = `
+        <div class="home-stat-top"><span>${escapeHtmlGlobal(stat.label)}</span><i data-lucide="${stat.icon}"></i></div>
+        <div class="home-stat-value">${stat.value}</div>
+      `;
+      card.addEventListener('click', stat.action);
+      statsGrid.appendChild(card);
+    });
+  }
+
+  if (recentList) {
+    recentList.innerHTML = '';
+    const recentPages = [...unlockedPages]
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+      .slice(0, 4);
+
+    if (recentPages.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'home-empty-hint';
+      empty.textContent = 'No pages yet — click New Page below to start writing.';
+      recentList.appendChild(empty);
+    } else {
+      recentPages.forEach(p => {
+        const folder = p.folderId ? (AppState.folders || []).find(f => f.id === p.folderId) : null;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'home-list-item';
+        btn.innerHTML = `
+          <span class="home-item-icon">${escapeHtmlGlobal(p.icon || '📄')}</span>
+          <div class="home-item-body">
+            <span class="home-item-title">${escapeHtmlGlobal(p.title || 'Untitled')}</span>
+            <span class="home-item-meta">${escapeHtmlGlobal(folder ? `${folder.icon || '📁'} ${folder.name}` : 'Workspace')}</span>
+          </div>
+          <span class="home-item-time">${escapeHtmlGlobal(formatRelativeTime(p.updatedAt))}</span>
+        `;
+        btn.addEventListener('click', () => navigateToPage(p.id));
+        recentList.appendChild(btn);
+      });
+    }
+  }
+
+  if (plansList) {
+    plansList.innerHTML = '';
+    const shownPlans = upcomingPlans.slice(0, 4);
+    if (shownPlans.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'home-empty-hint';
+      empty.textContent = 'All clear ahead — schedule goals or milestones in Calendar.';
+      plansList.appendChild(empty);
+    } else {
+      shownPlans.forEach(plan => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'home-list-item';
+        const metaParts = [plan.category || plan.kind || 'Plan'];
+        if (plan.time) metaParts.push(plan.time);
+        btn.innerHTML = `
+          <span class="home-plan-dot ${plan.completed ? 'completed' : ''}"></span>
+          <div class="home-item-body">
+            <span class="home-item-title">${escapeHtmlGlobal(plan.title || 'Untitled plan')}</span>
+            <span class="home-item-meta">${escapeHtmlGlobal(metaParts.join(' · '))}</span>
+          </div>
+          <span class="home-item-pill">${escapeHtmlGlobal(formatPlanDateLabel(plan.date, todayStr))}</span>
+        `;
+        btn.addEventListener('click', () => {
+          if (window.CalendarModule && window.CalendarModule.open) window.CalendarModule.open();
+        });
+        plansList.appendChild(btn);
+      });
+    }
+  }
+
+  refreshIcons();
+}
+
 function applyTheme(theme) {
   document.body.classList.remove('theme-dark', 'theme-light');
   document.body.classList.add(`theme-${theme}`);
@@ -1087,6 +1258,7 @@ async function initApp() {
   await loadData();
 
   applyTheme(AppState.settings.theme);
+  applyAccent(AppState.settings.accent || 'indigo');
 
   if (AppState.settings.sidebarWidth) {
     document.getElementById('sidebar').style.width = AppState.settings.sidebarWidth + 'px';
@@ -1137,6 +1309,63 @@ async function initApp() {
   if (btnWelcomeSticky) {
     btnWelcomeSticky.addEventListener('click', () => {
       if (window.StickyNotesModule) window.StickyNotesModule.openPanel();
+    });
+  }
+
+  const btnWelcomeGraph = document.getElementById('btn-welcome-graph');
+  if (btnWelcomeGraph) {
+    btnWelcomeGraph.addEventListener('click', () => {
+      AppState.activePage = null;
+      if (window.SidebarModule) window.SidebarModule.setActive(null);
+      showView('graph');
+    });
+  }
+
+  const btnHomeView = document.getElementById('btn-home-view');
+  if (btnHomeView) {
+    btnHomeView.addEventListener('click', () => {
+      AppState.activePage = null;
+      if (window.SidebarModule) window.SidebarModule.setActive(null);
+      showView('empty');
+    });
+  }
+
+  const btnHomeAllNotes = document.getElementById('btn-home-all-notes');
+  if (btnHomeAllNotes) {
+    btnHomeAllNotes.addEventListener('click', () => {
+      if (window.WorkspaceModule) window.WorkspaceModule.openSmartView('recent');
+    });
+  }
+
+  const btnHomeOpenCalendar = document.getElementById('btn-home-open-calendar');
+  if (btnHomeOpenCalendar) {
+    btnHomeOpenCalendar.addEventListener('click', () => {
+      if (window.CalendarModule) window.CalendarModule.open();
+    });
+  }
+
+  // Accent Theme Picker
+  const btnTopbarAccent = document.getElementById('btn-topbar-accent');
+  const accentPopover = document.getElementById('accent-popover');
+  if (btnTopbarAccent && accentPopover) {
+    btnTopbarAccent.addEventListener('click', (e) => {
+      e.stopPropagation();
+      accentPopover.classList.toggle('hidden');
+    });
+    document.querySelectorAll('.accent-swatch').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        applyAccent(btn.dataset.accent);
+        accentPopover.classList.add('hidden');
+      });
+    });
+    document.addEventListener('click', (e) => {
+      if (!accentPopover.classList.contains('hidden') &&
+          !accentPopover.contains(e.target) &&
+          e.target !== btnTopbarAccent &&
+          !btnTopbarAccent.contains(e.target)) {
+        accentPopover.classList.add('hidden');
+      }
     });
   }
 
@@ -1546,6 +1775,8 @@ window.App = {
   // Backup API
   exportOfflineBackup,
   importOfflineBackup,
+  applyAccent,
+  renderHomeDashboard,
   showToast,
 };
 

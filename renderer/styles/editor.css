@@ -576,6 +576,17 @@ body.focus-mode #main-content {
   gap: 10px;
 }
 
+.editor-footer-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.editor-footer-updated {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
 .footer-divider {
   color: var(--border-strong);
 }

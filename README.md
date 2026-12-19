@@ -1,15 +1,18 @@
-# The Logs
+# Cairn
 
-A beautiful, fast, offline-first note-taking and diagramming app built with Electron.
+A fast, offline-first private knowledge vault for notes, diagrams, sketches, sticky notes, and calendar plans — built with Electron.
 
 ## ✨ Features
-- Rich text editor (Quill) with markdown support
+- Rich text editor (Quill) with markdown support & slash commands
 - Diagram editor (Mermaid) with gallery and code modes
 - Sketch canvas (Fabric.js)
-- Knowledge graph view (vis-network)
-- Offline backup / restore (JSON)
+- Knowledge graph view (vis-network) & wiki-links / backlinks
+- Sticky notes board, pinned top bar & floating pop-out notes
+- Calendar & future goals / milestone planner
+- Home Dashboard with workspace stats, recent notes & today's focus
+- Light / dark themes with 6 customizable accent palettes
+- Vault passcode lock & rolling offline backups (JSON)
 - PDF and Markdown export
-- Tag system, pinned notes, daily journal, templates
 - Fully offline — no internet required after setup
 
 ## 🚀 Getting Started

@@ -103,7 +103,7 @@ const ExportService = (() => {
     </style></head><body>
       <div class="cover">
         <h1>${AppUtils.escapeHtml(folder.icon || '📁')} ${AppUtils.escapeHtml(folder.name)}</h1>
-        <p>${pages.length} page(s) · Exported from The Logs</p>
+        <p>${pages.length} page(s) · Exported from Cairn</p>
       </div>
       ${sections}
     </body></html>`;

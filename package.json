@@ -1,7 +1,7 @@
 {
-  "name": "the-logs",
+  "name": "cairn",
   "version": "1.0.0",
-  "description": "The Logs — a beautiful note-taking and diagramming app built with Electron",
+  "description": "Cairn — a fast, offline-first knowledge vault for notes, diagrams, sticky notes, and plans",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -19,7 +19,7 @@
     "electron",
     "notion"
   ],
-  "author": "The Logs",
+  "author": "Cairn",
   "license": "MIT",
   "devDependencies": {
     "electron": "^31.0.0",
@@ -32,9 +32,9 @@
     "electron@31.7.7": true
   },
   "build": {
-    "appId": "com.thelogs.app",
-    "productName": "The Logs",
-    "copyright": "Copyright © 2026 The Logs",
+    "appId": "com.cairn.vault",
+    "productName": "Cairn",
+    "copyright": "Copyright © 2026 Cairn",
     "directories": {
       "output": "dist"
     },
@@ -60,7 +60,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "The Logs",
+      "shortcutName": "Cairn",
       "include": "build/installer.nsh"
     },
     "mac": {

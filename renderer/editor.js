@@ -583,12 +583,29 @@ const EditorModule = (() => {
     showSaveState('saved');
   }, 400);
 
+  function updateFooterTimestamp(ts) {
+    const el = document.getElementById('editor-footer-updated');
+    if (!el) return;
+    if (!ts) {
+      el.textContent = '';
+      return;
+    }
+    const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    let label;
+    if (diffSec < 60) label = 'Updated just now';
+    else if (diffSec < 3600) label = `Updated ${Math.floor(diffSec / 60)}m ago`;
+    else if (diffSec < 86400) label = `Updated ${Math.floor(diffSec / 3600)}h ago`;
+    else label = `Updated ${new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+    el.textContent = label;
+  }
+
   function saveCurrentPage() {
     if (!currentPageId || !quill) return;
     const content = JSON.stringify(quill.getContents());
-    App.updatePage(currentPageId, { content });
+    const updated = App.updatePage(currentPageId, { content });
     isDirty = false;
     showSaveState('saved');
+    updateFooterTimestamp((updated && updated.updatedAt) || Date.now());
     if (window.WorkspaceModule) {
       window.WorkspaceModule.captureSnapshot(currentPageId, false);
       window.WorkspaceModule.updateOpenTasksBadge();
@@ -731,6 +748,7 @@ const EditorModule = (() => {
 
     showSaveState('idle');
     updateWordCount();
+    updateFooterTimestamp(page.updatedAt || page.createdAt || null);
 
     if (window.OutlineModule) window.OutlineModule.update();
     renderBacklinks(page);

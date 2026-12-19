@@ -176,8 +176,10 @@ function collectBackupCandidates({ userDataDir, installGuardDir, legacyUserDataD
 
   if (installGuardDir) {
     const guardData = path.join(installGuardDir, 'data-backup');
-    pushCandidate(path.join(guardData, 'the-logs', 'config.json'), 'installer-backup', path.join(guardData, 'the-logs', 'attachments'));
-    pushCandidate(path.join(guardData, 'The Logs', 'config.json'), 'installer-backup-product', path.join(guardData, 'The Logs', 'attachments'));
+    pushCandidate(path.join(guardData, 'cairn', 'config.json'), 'installer-backup', path.join(guardData, 'cairn', 'attachments'));
+    pushCandidate(path.join(guardData, 'Cairn', 'config.json'), 'installer-backup-product', path.join(guardData, 'Cairn', 'attachments'));
+    pushCandidate(path.join(guardData, 'the-logs', 'config.json'), 'installer-backup-legacy', path.join(guardData, 'the-logs', 'attachments'));
+    pushCandidate(path.join(guardData, 'The Logs', 'config.json'), 'installer-backup-legacy-product', path.join(guardData, 'The Logs', 'attachments'));
     pushCandidate(path.join(guardData, 'config.json'), 'installer-backup-root', path.join(guardData, 'attachments'));
   }
 
@@ -266,10 +268,12 @@ function ensureValidUserData({ userDataDir, installGuardDir = null, legacyUserDa
   } else {
     // Also ensure any missing attachments from installer backup are restored
     if (installGuardDir) {
-      const guardAttach = path.join(installGuardDir, 'data-backup', 'the-logs', 'attachments');
-      if (fs.existsSync(guardAttach)) {
-        copyDirRecursiveSync(guardAttach, path.join(userDataDir, 'attachments'), { overwrite: false });
-      }
+      ['cairn', 'the-logs'].forEach((pkgName) => {
+        const guardAttach = path.join(installGuardDir, 'data-backup', pkgName, 'attachments');
+        if (fs.existsSync(guardAttach)) {
+          copyDirRecursiveSync(guardAttach, path.join(userDataDir, 'attachments'), { overwrite: false });
+        }
+      });
     }
     updateGoodConfigMirror(userDataDir);
   }
@@ -306,7 +310,7 @@ function saveInstallState(userDataDir, state) {
 
 function hasRollbackBinary(rollbackDir) {
   if (!rollbackDir || !fs.existsSync(rollbackDir)) return false;
-  return fs.existsSync(path.join(rollbackDir, 'The Logs.exe'));
+  return fs.existsSync(path.join(rollbackDir, 'Cairn.exe')) || fs.existsSync(path.join(rollbackDir, 'The Logs.exe'));
 }
 
 function prepareStartup({
@@ -477,8 +481,12 @@ function escapePowerShellSingleQuote(str) {
 }
 
 function buildRollbackScriptContent({ pid, rollbackDir, targetDir, userDataDir, installGuardDir, currentVersion, previousVersion }) {
-  const exePath = path.join(targetDir, 'The Logs.exe');
-  const dataBackupDir = path.join(installGuardDir, 'data-backup', 'the-logs');
+  const exeName = fs.existsSync(path.join(rollbackDir, 'Cairn.exe')) ? 'Cairn.exe' : 'The Logs.exe';
+  const exePath = path.join(targetDir, exeName);
+  const cairnDataBackup = path.join(installGuardDir, 'data-backup', 'cairn');
+  const dataBackupDir = fs.existsSync(cairnDataBackup)
+    ? cairnDataBackup
+    : path.join(installGuardDir, 'data-backup', 'the-logs');
   return [
     '$ErrorActionPreference = "SilentlyContinue"',
     `$targetPid = ${Number(pid) || 0}`,
@@ -497,7 +505,7 @@ function buildRollbackScriptContent({ pid, rollbackDir, targetDir, userDataDir, 
     '  New-Item -ItemType Directory -Force -Path $userDataDir | Out-Null',
     '  Copy-Item -Path (Join-Path $dataBackupDir "*") -Destination $userDataDir -Recurse -Force',
     '}',
-    'if (Test-Path (Join-Path $rollbackDir "The Logs.exe")) {',
+    `if (Test-Path (Join-Path $rollbackDir "${exeName}")) {`,
     '  New-Item -ItemType Directory -Force -Path $targetDir | Out-Null',
     '  $ok = $false',
     '  for ($try = 0; $try -lt 5; $try++) {',
@@ -587,8 +595,14 @@ function getDefaultPaths(app) {
   const userDataDir = app.getPath('userData');
   const appDataDir = app.getPath('appData');
   const localAppData = process.env.LOCALAPPDATA || path.join(appDataDir, '..', 'Local');
-  const installGuardDir = path.join(localAppData, 'The Logs', 'install-guard');
+  const cairnGuardDir = path.join(localAppData, 'Cairn', 'install-guard');
+  const legacyGuardDir = path.join(localAppData, 'The Logs', 'install-guard');
+  const installGuardDir = fs.existsSync(cairnGuardDir)
+    ? cairnGuardDir
+    : (fs.existsSync(legacyGuardDir) ? legacyGuardDir : cairnGuardDir);
   const legacyUserDataDirs = [
+    path.join(appDataDir, 'Cairn'),
+    path.join(appDataDir, 'cairn'),
     path.join(appDataDir, 'The Logs'),
     path.join(appDataDir, 'the-logs'),
   ].filter(d => path.resolve(d) !== path.resolve(userDataDir));
