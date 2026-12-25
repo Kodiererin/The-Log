@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { saveAttachment } = require(path.resolve(__dirname, '../main/services/attachmentService'));
+const { saveAttachment, resolveSafeAttachmentPath, copyImageToClipboard } = require(path.resolve(__dirname, '../main/services/attachmentService'));
 const { writeRollingBackup } = require(path.resolve(__dirname, '../main/services/backupService'));
 
 test('saveAttachment writes decoded image into userData/attachments and returns file URL', () => {
@@ -24,6 +24,31 @@ test('saveAttachment writes decoded image into userData/attachments and returns 
 
     const invalid = saveAttachment(tmpDir, { dataUrl: 'not-a-data-url', name: 'bad' });
     assert.equal(invalid, null);
+
+    // Path safety: valid attachment resolves, traversal outside attachments is rejected
+    assert.ok(resolveSafeAttachmentPath(tmpDir, url));
+    const outsideFile = path.join(tmpDir, 'secret.txt');
+    fs.writeFileSync(outsideFile, 'nope', 'utf8');
+    const outsideUrl = require('url').pathToFileURL(outsideFile).href;
+    assert.equal(resolveSafeAttachmentPath(tmpDir, outsideUrl), null);
+
+    // Copy image to clipboard using mock clipboard & nativeImage
+    let copied = null;
+    const mockClipboard = { writeImage: (img) => { copied = img; } };
+    const mockNativeImage = {
+      createFromPath: (p) => ({ kind: 'path', p, isEmpty: () => false }),
+      createFromDataURL: (d) => ({ kind: 'data', d, isEmpty: () => false }),
+    };
+    const resFile = copyImageToClipboard({ clipboard: mockClipboard, nativeImage: mockNativeImage, userDataPath: tmpDir, src: url });
+    assert.equal(resFile.ok, true);
+    assert.equal(copied.kind, 'path');
+
+    const resData = copyImageToClipboard({ clipboard: mockClipboard, nativeImage: mockNativeImage, userDataPath: tmpDir, src: `data:image/png;base64,${pngBase64}` });
+    assert.equal(resData.ok, true);
+    assert.equal(copied.kind, 'data');
+
+    const resBad = copyImageToClipboard({ clipboard: mockClipboard, nativeImage: mockNativeImage, userDataPath: tmpDir, src: outsideUrl });
+    assert.equal(resBad.ok, false);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

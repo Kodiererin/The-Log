@@ -27,7 +27,7 @@ function registerDiagramBlot() {
         code = value;
       } else if (value && typeof value === 'object') {
         code = value.code || '';
-        svg  = value.svg || '';
+        svg = value.svg || '';
       }
 
       node.setAttribute('data-mermaid', encodeURIComponent(code));
@@ -137,11 +137,55 @@ function registerDividerBlot() {
   DividerBlotRegistered = true;
 
   const BlockEmbed = Quill.import('blots/block/embed');
-  class DividerBlot extends BlockEmbed {}
+  class DividerBlot extends BlockEmbed { }
   DividerBlot.blotName = 'divider';
   DividerBlot.tagName = 'hr';
   DividerBlot.className = 'editor-divider';
   Quill.register(DividerBlot, true);
+}
+
+let SafeImageBlotRegistered = false;
+function sanitizeImageUrl(url) {
+  if (!url || typeof url !== 'string') return '//:0';
+  const trimmed = url.trim();
+  const allowed = /^(https?:|data:image\/|file:)/i;
+  return allowed.test(trimmed) ? trimmed : '//:0';
+}
+
+function registerSafeImageBlot() {
+  if (SafeImageBlotRegistered) return;
+  SafeImageBlotRegistered = true;
+
+  const BaseImage = Quill.import('formats/image');
+  class SafeImageBlot extends BaseImage {
+    static sanitize(url) {
+      return sanitizeImageUrl(url);
+    }
+    static create(value) {
+      const node = super.create(value);
+      if (typeof value === 'string') {
+        node.setAttribute('src', sanitizeImageUrl(value));
+      }
+      node.setAttribute('draggable', 'false');
+      return node;
+    }
+    static formats(node) {
+      const formats = {};
+      ['alt', 'height', 'width'].forEach((attr) => {
+        if (node.hasAttribute(attr)) formats[attr] = node.getAttribute(attr);
+      });
+      return formats;
+    }
+    format(name, value) {
+      if (['alt', 'height', 'width'].includes(name)) {
+        if (value) this.domNode.setAttribute(name, value);
+        else this.domNode.removeAttribute(name);
+      } else {
+        super.format(name, value);
+      }
+    }
+  }
+  Quill.register(SafeImageBlot, true);
 }
 
 const EditorModule = (() => {
@@ -158,6 +202,7 @@ const EditorModule = (() => {
   function init() {
     if (quill) return;
 
+    registerSafeImageBlot();
     registerDiagramBlot();
     registerSketchBlot();
     registerDividerBlot();
@@ -236,7 +281,7 @@ const EditorModule = (() => {
 
     // Toolbar scroll shadow
     const qlEditorEl = document.querySelector('.ql-editor');
-    const toolbar    = document.getElementById('toolbar');
+    const toolbar = document.getElementById('toolbar');
     if (qlEditorEl && toolbar) {
       qlEditorEl.addEventListener('scroll', () => {
         if (qlEditorEl.scrollTop > 2) {
@@ -263,11 +308,11 @@ const EditorModule = (() => {
     currentSketchTool = tool;
     const map = {
       select: 'tool-select',
-      pen:    'tool-pen',
-      rect:   'tool-rect',
+      pen: 'tool-pen',
+      rect: 'tool-rect',
       circle: 'tool-circle',
-      arrow:  'tool-arrow',
-      text:   'tool-text',
+      arrow: 'tool-arrow',
+      text: 'tool-text',
     };
     Object.values(map).forEach(id => {
       const btn = document.getElementById(id);
@@ -328,11 +373,11 @@ const EditorModule = (() => {
 
     const toolBindings = [
       ['tool-select', 'select'],
-      ['tool-pen',    'pen'],
-      ['tool-rect',   'rect'],
+      ['tool-pen', 'pen'],
+      ['tool-rect', 'rect'],
       ['tool-circle', 'circle'],
-      ['tool-arrow',  'arrow'],
-      ['tool-text',   'text'],
+      ['tool-arrow', 'arrow'],
+      ['tool-text', 'text'],
     ];
     toolBindings.forEach(([id, tool]) => {
       const btn = document.getElementById(id);
@@ -613,24 +658,210 @@ const EditorModule = (() => {
     }
   }
 
-  // ── External Attachment Storage (prevents base64 JSON bloat) ──
-  function insertImageFile(file) {
+  // ── External Attachment Storage & Complete Image UX ──────────
+  let selectedImgEl = null;
+  let imageToolbarEl = null;
+  let savedImageInsertIndex = null;
+
+  function isImageFile(file) {
+    if (!file) return false;
+    if (file.type && file.type.startsWith('image/')) return true;
+    return /\.(png|jpe?g|gif|webp|bmp|svg|ico)$/i.test(file.name || '');
+  }
+
+  function insertImageSrc(src, preferredIndex = null) {
+    if (!src || !quill) return;
+    const maxLen = Math.max(0, quill.getLength() - 1);
+    const index = (typeof preferredIndex === 'number' && Number.isFinite(preferredIndex))
+      ? Math.min(Math.max(0, preferredIndex), maxLen)
+      : (() => {
+        const sel = quill.getSelection();
+        return sel ? Math.min(sel.index, maxLen) : maxLen;
+      })();
+
+    quill.insertEmbed(index, 'image', src, Quill.sources.USER);
+    quill.insertText(index + 1, '\n', Quill.sources.USER);
+    quill.setSelection(index + 2, 0, Quill.sources.SILENT);
+    savedImageInsertIndex = index + 2;
+    isDirty = true;
+    saveCurrentPage();
+  }
+
+  function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error || new Error('Failed to read image file'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function insertImageFile(file, preferredIndex = null) {
     if (!file || !quill) return;
-    const reader = new FileReader();
-    reader.onload = async (ev) => {
-      const dataUrl = ev.target.result;
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
       let src = dataUrl;
       if (window.StorageClient && window.StorageClient.saveAttachment) {
         try {
           const savedUrl = await window.StorageClient.saveAttachment({ dataUrl, name: file.name || 'image' });
           if (savedUrl) src = savedUrl;
-        } catch (_) {}
+        } catch (_) { }
       }
-      const range = quill.getSelection(true) || { index: quill.getLength() };
-      quill.insertEmbed(range.index, 'image', src, Quill.sources.USER);
-      quill.setSelection(range.index + 1, 0, Quill.sources.SILENT);
+      insertImageSrc(src, preferredIndex);
+      if (window.App && App.showToast) App.showToast('Image added to note');
+    } catch (_) {
+      if (window.App && App.showToast) App.showToast('Could not read image file');
+    }
+  }
+
+  async function insertImageFiles(fileList, preferredIndex = null) {
+    const files = Array.from(fileList || []).filter(isImageFile);
+    if (files.length === 0) return false;
+    let idx = preferredIndex;
+    for (const file of files) {
+      await insertImageFile(file, idx);
+      idx = savedImageInsertIndex;
+    }
+    return true;
+  }
+
+  async function copyImageElement(imgEl) {
+    if (!imgEl) return;
+    const src = imgEl.getAttribute('src') || imgEl.src || '';
+    if (!src) return;
+
+    // 1. Native OS bitmap copy (works across Cairn, Discord, Word, Paint, Slack, etc.)
+    if (window.StorageClient && window.StorageClient.copyImage) {
+      try {
+        const res = await window.StorageClient.copyImage(src);
+        if (res && res.ok) {
+          App.showToast('Image copied to clipboard');
+          return;
+        }
+      } catch (_) { }
+    }
+
+    // 2. Fallback: browser Clipboard API (PNG blob via canvas)
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = imgEl.naturalWidth || imgEl.width;
+      canvas.height = imgEl.naturalHeight || imgEl.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(imgEl, 0, 0);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (blob && navigator.clipboard && window.ClipboardItem) {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        App.showToast('Image copied to clipboard');
+        return;
+      }
+    } catch (_) { }
+
+    App.showToast('Could not copy image to clipboard');
+  }
+
+  function clearSelectedImage() {
+    if (selectedImgEl) {
+      selectedImgEl.classList.remove('img-selected');
+      selectedImgEl = null;
+    }
+    if (imageToolbarEl) imageToolbarEl.classList.add('hidden');
+  }
+
+  function positionImageToolbar() {
+    if (!selectedImgEl || !imageToolbarEl) return;
+    const rect = selectedImgEl.getBoundingClientRect();
+    const top = Math.max(48, rect.top - 40);
+    const left = Math.max(12, Math.min(window.innerWidth - 310, rect.left + rect.width / 2 - 145));
+    imageToolbarEl.style.top = `${top}px`;
+    imageToolbarEl.style.left = `${left}px`;
+  }
+
+  function selectImageElement(imgEl) {
+    if (!imgEl || !quill) return;
+    if (selectedImgEl && selectedImgEl !== imgEl) {
+      selectedImgEl.classList.remove('img-selected');
+    }
+    selectedImgEl = imgEl;
+    selectedImgEl.classList.add('img-selected');
+
+    if (!imageToolbarEl) {
+      imageToolbarEl = document.createElement('div');
+      imageToolbarEl.id = 'image-floating-toolbar';
+      imageToolbarEl.className = 'image-floating-toolbar hidden';
+      imageToolbarEl.innerHTML = `
+        <button type="button" data-img-action="copy" title="Copy Image (Ctrl+C)">Copy</button>
+        <button type="button" data-img-action="save" title="Save Image As">Save</button>
+        <span class="ift-sep"></span>
+        <button type="button" data-img-size="50%" title="50% width">50%</button>
+        <button type="button" data-img-size="75%" title="75% width">75%</button>
+        <button type="button" data-img-size="100%" title="Full width">100%</button>
+        <span class="ift-sep"></span>
+        <button type="button" data-img-action="delete" class="ift-danger" title="Delete Image">Delete</button>
+      `;
+      document.body.appendChild(imageToolbarEl);
+
+      imageToolbarEl.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        const btn = ev.target.closest('button');
+        if (!btn || !selectedImgEl) return;
+        const action = btn.dataset.imgAction;
+        const size = btn.dataset.imgSize;
+
+        if (action === 'copy') {
+          await copyImageElement(selectedImgEl);
+        } else if (action === 'save') {
+          const src = selectedImgEl.getAttribute('src') || selectedImgEl.src || '';
+          if (window.StorageClient && window.StorageClient.saveImageAs) {
+            const res = await window.StorageClient.saveImageAs(src);
+            if (res && res.ok) App.showToast('Image saved');
+          }
+        } else if (size) {
+          const blot = Quill.find(selectedImgEl);
+          if (blot && typeof blot.format === 'function') {
+            blot.format('width', size);
+          } else {
+            selectedImgEl.setAttribute('width', size);
+          }
+          isDirty = true;
+          saveCurrentPage();
+          positionImageToolbar();
+        } else if (action === 'delete') {
+          const blot = Quill.find(selectedImgEl);
+          if (blot) {
+            const idx = quill.getIndex(blot);
+            quill.deleteText(idx, 1, Quill.sources.USER);
+          } else {
+            selectedImgEl.remove();
+          }
+          clearSelectedImage();
+          isDirty = true;
+          saveCurrentPage();
+        }
+      });
+    }
+
+    imageToolbarEl.classList.remove('hidden');
+    positionImageToolbar();
+  }
+
+  function openImageLightbox(src) {
+    if (!src) return;
+    const existing = document.getElementById('image-lightbox');
+    if (existing) existing.remove();
+
+    const overlay = document.createElement('div');
+    overlay.id = 'image-lightbox';
+    overlay.className = 'image-lightbox';
+    overlay.innerHTML = `<img src="${App.escapeHtml(src)}" alt="Preview" />`;
+    overlay.addEventListener('click', () => overlay.remove());
+    document.body.appendChild(overlay);
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        overlay.remove();
+        document.removeEventListener('keydown', onKey);
+      }
     };
-    reader.readAsDataURL(file);
+    document.addEventListener('keydown', onKey);
   }
 
   function initNotebookTools() {
@@ -754,7 +985,7 @@ const EditorModule = (() => {
         if (bounds && quill.root) {
           quill.root.scrollTop = Math.max(0, bounds.top - 120);
         }
-      } catch (_) {}
+      } catch (_) { }
     };
 
     const openFind = () => {
@@ -851,51 +1082,142 @@ const EditorModule = (() => {
     const toolbar = quill.getModule('toolbar');
     if (toolbar) {
       toolbar.addHandler('image', () => {
+        const sel = quill.getSelection();
+        savedImageInsertIndex = sel ? sel.index : Math.max(0, quill.getLength() - 1);
         const input = document.createElement('input');
         input.type = 'file';
         input.accept = 'image/*';
+        input.multiple = true;
         input.addEventListener('change', () => {
-          if (input.files && input.files[0]) insertImageFile(input.files[0]);
+          if (input.files && input.files.length > 0) {
+            insertImageFiles(input.files, savedImageInsertIndex);
+          }
         });
         input.click();
       });
     }
 
-    quill.root.addEventListener('paste', (e) => {
-      const items = e.clipboardData && e.clipboardData.items;
-      if (!items) return;
-      for (const item of items) {
-        if (item.type && item.type.startsWith('image/')) {
-          const file = item.getAsFile();
-          if (file) {
+    quill.root.addEventListener('paste', async (e) => {
+      const cd = e.clipboardData;
+      if (!cd) return;
+
+      // 1. Direct image files from clipboard items (Win+Shift+S, Snipping Tool, browser Copy Image)
+      const imgFiles = [];
+      if (cd.items) {
+        for (const item of cd.items) {
+          if (item.kind === 'file' && item.type && item.type.startsWith('image/')) {
+            const f = item.getAsFile();
+            if (f) imgFiles.push(f);
+          }
+        }
+      }
+      // 2. Fallback to clipboardData.files (Windows Explorer copy file)
+      if (imgFiles.length === 0 && cd.files && cd.files.length > 0) {
+        for (const f of cd.files) {
+          if (isImageFile(f)) imgFiles.push(f);
+        }
+      }
+      if (imgFiles.length > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        const sel = quill.getSelection();
+        const idx = sel ? sel.index : Math.max(0, quill.getLength() - 1);
+        await insertImageFiles(imgFiles, idx);
+        return;
+      }
+
+      // 3. HTML clipboard payload containing an <img> (e.g. copied from another note or webpage)
+      const html = cd.getData && cd.getData('text/html');
+      if (html && html.includes('<img')) {
+        const match = html.match(/<img[^>]+src=["']([^"']+)["']/i);
+        const rawSrc = match && match[1];
+        if (rawSrc && /^(data:image\/|file:|https?:)/i.test(rawSrc)) {
+          const textOnly = (cd.getData('text/plain') || '').trim();
+          if (!textOnly) {
             e.preventDefault();
             e.stopPropagation();
-            insertImageFile(file);
-            return;
+            const sel = quill.getSelection();
+            const idx = sel ? sel.index : Math.max(0, quill.getLength() - 1);
+            insertImageSrc(rawSrc, idx);
+            App.showToast('Image pasted');
           }
         }
       }
     }, true);
 
-    quill.root.addEventListener('drop', (e) => {
+    quill.root.addEventListener('drop', async (e) => {
       const files = e.dataTransfer && e.dataTransfer.files;
       if (!files || files.length === 0) return;
-      const imgFile = Array.from(files).find(f => f.type && f.type.startsWith('image/'));
-      if (imgFile) {
+      const imgFiles = Array.from(files).filter(isImageFile);
+      if (imgFiles.length > 0) {
         e.preventDefault();
         e.stopPropagation();
-        insertImageFile(imgFile);
+        const sel = quill.getSelection();
+        const idx = sel ? sel.index : Math.max(0, quill.getLength() - 1);
+        await insertImageFiles(imgFiles, idx);
       }
     }, true);
+
+    // Click to select image & show floating action toolbar
+    quill.root.addEventListener('click', (e) => {
+      if (e.target && e.target.tagName === 'IMG' && !e.target.closest('.sketch-block') && !e.target.closest('.diagram-block')) {
+        selectImageElement(e.target);
+      } else {
+        clearSelectedImage();
+      }
+    });
+
+    // Double-click image for full-screen preview lightbox
+    quill.root.addEventListener('dblclick', (e) => {
+      if (e.target && e.target.tagName === 'IMG' && !e.target.closest('.sketch-block') && !e.target.closest('.diagram-block')) {
+        openImageLightbox(e.target.getAttribute('src') || e.target.src);
+      }
+    });
+
+    // Ctrl+C copies real image bitmap when an image is selected
+    document.addEventListener('keydown', (e) => {
+      if (selectedImgEl && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'c') {
+        e.preventDefault();
+        copyImageElement(selectedImgEl);
+      } else if (selectedImgEl && (e.key === 'Delete' || e.key === 'Backspace')) {
+        const active = document.activeElement;
+        if (!active || active === document.body || quill.root.contains(active)) {
+          e.preventDefault();
+          const blot = Quill.find(selectedImgEl);
+          if (blot) {
+            const idx = quill.getIndex(blot);
+            quill.deleteText(idx, 1, Quill.sources.USER);
+          } else {
+            selectedImgEl.remove();
+          }
+          clearSelectedImage();
+          isDirty = true;
+          saveCurrentPage();
+        }
+      } else if (selectedImgEl && e.key === 'Escape') {
+        clearSelectedImage();
+      }
+    });
+
+    quill.root.addEventListener('scroll', () => {
+      if (selectedImgEl) positionImageToolbar();
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!selectedImgEl) return;
+      if (e.target === selectedImgEl) return;
+      if (imageToolbarEl && imageToolbarEl.contains(e.target)) return;
+      clearSelectedImage();
+    });
   }
 
   // ── Pure CSS/SVG Save State Indicator (Zero DOM replacement during typing) ──
   function showSaveState(state) {
     const indicator = document.getElementById('autosave-indicator');
     if (!indicator) return;
-    const label   = indicator.querySelector('.save-label');
+    const label = indicator.querySelector('.save-label');
     const spinner = indicator.querySelector('.save-icon-spinner');
-    const check   = indicator.querySelector('.save-icon-check');
+    const check = indicator.querySelector('.save-icon-check');
 
     indicator.className = '';
 
@@ -920,10 +1242,10 @@ const EditorModule = (() => {
     const charCount = text.length;
     // Word count logic: split by whitespace and filter out empty strings
     const wordCount = text.length > 0 ? text.split(/\s+/).filter(word => word.length > 0).length : 0;
-    
+
     const wordCountEl = document.getElementById('word-count');
     const charCountEl = document.getElementById('char-count');
-    const readTimeEl  = document.getElementById('reading-time');
+    const readTimeEl = document.getElementById('reading-time');
     if (wordCountEl) wordCountEl.textContent = `${wordCount} words`;
     if (charCountEl) charCountEl.textContent = `${charCount} characters`;
     if (readTimeEl) {
@@ -1019,18 +1341,18 @@ const EditorModule = (() => {
 
   // ── Slash Commands (/) & [[Wiki-Link]] Autocomplete ─────────
   const SLASH_COMMANDS = [
-    { id: 'h1',       label: 'Heading 1',       desc: 'Large section heading',      icon: 'heading-1' },
-    { id: 'h2',       label: 'Heading 2',       desc: 'Medium section heading',     icon: 'heading-2' },
-    { id: 'h3',       label: 'Heading 3',       desc: 'Small section heading',      icon: 'type' },
-    { id: 'todo',     label: 'Checklist',       desc: 'Track tasks with checkboxes', icon: 'check-square' },
-    { id: 'bullet',   label: 'Bullet List',     desc: 'Create a bulleted list',     icon: 'list' },
-    { id: 'numbered', label: 'Numbered List',   desc: 'Create a numbered list',     icon: 'list' },
-    { id: 'quote',    label: 'Blockquote',      desc: 'Highlight a quote or callout', icon: 'file-text' },
-    { id: 'code',     label: 'Code Block',      desc: 'Insert formatted code',      icon: 'code' },
-    { id: 'divider',  label: 'Divider',         desc: 'Insert a horizontal line',   icon: 'minus' },
-    { id: 'diagram',  label: 'Mermaid Diagram', desc: 'Open diagram builder',       icon: 'git-merge' },
-    { id: 'sketch',   label: 'Sketch Canvas',   desc: 'Draw & insert a whiteboard', icon: 'pen-tool' },
-    { id: 'date',     label: "Today's Date",    desc: 'Insert current local date',  icon: 'calendar' },
+    { id: 'h1', label: 'Heading 1', desc: 'Large section heading', icon: 'heading-1' },
+    { id: 'h2', label: 'Heading 2', desc: 'Medium section heading', icon: 'heading-2' },
+    { id: 'h3', label: 'Heading 3', desc: 'Small section heading', icon: 'type' },
+    { id: 'todo', label: 'Checklist', desc: 'Track tasks with checkboxes', icon: 'check-square' },
+    { id: 'bullet', label: 'Bullet List', desc: 'Create a bulleted list', icon: 'list' },
+    { id: 'numbered', label: 'Numbered List', desc: 'Create a numbered list', icon: 'list' },
+    { id: 'quote', label: 'Blockquote', desc: 'Highlight a quote or callout', icon: 'file-text' },
+    { id: 'code', label: 'Code Block', desc: 'Insert formatted code', icon: 'code' },
+    { id: 'divider', label: 'Divider', desc: 'Insert a horizontal line', icon: 'minus' },
+    { id: 'diagram', label: 'Mermaid Diagram', desc: 'Open diagram builder', icon: 'git-merge' },
+    { id: 'sketch', label: 'Sketch Canvas', desc: 'Draw & insert a whiteboard', icon: 'pen-tool' },
+    { id: 'date', label: "Today's Date", desc: 'Insert current local date', icon: 'calendar' },
   ];
 
   let inlineMenuEl = null;

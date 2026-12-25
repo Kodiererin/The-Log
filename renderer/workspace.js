@@ -1234,6 +1234,64 @@ const WorkspaceModule = (() => {
       placeholder: 'Select a page to view or edit side-by-side…',
     });
 
+    const handleSplitImageFile = (file) => {
+      if (!file || !splitQuill) return;
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        let src = ev.target.result;
+        if (window.StorageClient && window.StorageClient.saveAttachment) {
+          try {
+            const saved = await window.StorageClient.saveAttachment({ dataUrl: src, name: file.name || 'image' });
+            if (saved) src = saved;
+          } catch (_) {}
+        }
+        const maxLen = Math.max(0, splitQuill.getLength() - 1);
+        const sel = splitQuill.getSelection();
+        const idx = sel ? Math.min(sel.index, maxLen) : maxLen;
+        splitQuill.insertEmbed(idx, 'image', src, Quill.sources.USER);
+        splitQuill.insertText(idx + 1, '\n', Quill.sources.USER);
+        splitQuill.setSelection(idx + 2, 0, Quill.sources.SILENT);
+      };
+      reader.readAsDataURL(file);
+    };
+
+    splitQuill.root.addEventListener('paste', (e) => {
+      const cd = e.clipboardData;
+      if (!cd) return;
+      const files = [];
+      if (cd.items) {
+        for (const item of cd.items) {
+          if (item.kind === 'file' && item.type && item.type.startsWith('image/')) {
+            const f = item.getAsFile();
+            if (f) files.push(f);
+          }
+        }
+      }
+      if (files.length === 0 && cd.files) {
+        for (const f of cd.files) {
+          if ((f.type && f.type.startsWith('image/')) || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(f.name || '')) {
+            files.push(f);
+          }
+        }
+      }
+      if (files.length > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        files.forEach(handleSplitImageFile);
+      }
+    }, true);
+
+    splitQuill.root.addEventListener('drop', (e) => {
+      const files = e.dataTransfer && e.dataTransfer.files;
+      if (!files || files.length === 0) return;
+      const imgFiles = Array.from(files).filter(f => (f.type && f.type.startsWith('image/')) || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(f.name || ''));
+      if (imgFiles.length > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        imgFiles.forEach(handleSplitImageFile);
+      }
+    }, true);
+
     splitQuill.on('text-change', (_d, _o, source) => {
       if (source !== Quill.sources.USER || !App.state.splitPageId) return;
       clearTimeout(splitSaveTimer);

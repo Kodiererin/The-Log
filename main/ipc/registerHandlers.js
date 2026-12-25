@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, clipboard, nativeImage } = require('electron');
 const storageService = require('../services/storageService');
 const attachmentService = require('../services/attachmentService');
 const backupService = require('../services/backupService');
@@ -51,6 +51,22 @@ function registerIpcHandlers(getMainWindow, onReadyToClose, onStartupHealthy) {
   // Attachments
   ipcMain.handle('save-attachment', (_, payload) =>
     attachmentService.saveAttachment(app.getPath('userData'), payload)
+  );
+  ipcMain.handle('copy-image', (_, src) =>
+    attachmentService.copyImageToClipboard({
+      clipboard,
+      nativeImage,
+      userDataPath: app.getPath('userData'),
+      src,
+    })
+  );
+  ipcMain.handle('save-image-as', (_, src) =>
+    attachmentService.saveImageAs({
+      dialog,
+      mainWindow: getMainWindow(),
+      userDataPath: app.getPath('userData'),
+      src,
+    })
   );
 
   // Vault Passcode Lock

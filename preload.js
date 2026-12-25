@@ -37,6 +37,8 @@ contextBridge.exposeInMainWorld('api', {
 
   // External Attachments
   saveAttachment: (payload) => ipcRenderer.invoke('save-attachment', payload),
+  copyImage:      (src) => ipcRenderer.invoke('copy-image', src),
+  saveImageAs:    (src) => ipcRenderer.invoke('save-image-as', src),
 
   // Vault Passcode Lock
   getVaultLockStatus: () => ipcRenderer.invoke('get-vault-lock-status'),

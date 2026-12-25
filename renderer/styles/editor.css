@@ -897,6 +897,99 @@ body.focus-mode #main-content {
   margin: 18px 0;
 }
 
+/* ── Editor Images, Floating Toolbar & Lightbox ───────────── */
+.ql-editor img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  margin: 10px 0;
+  cursor: pointer;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.ql-editor img:hover {
+  border-color: var(--accent-border);
+}
+
+.ql-editor img.img-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-dim), var(--shadow-md);
+}
+
+.image-floating-toolbar {
+  position: fixed;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 7px;
+  border-radius: 9px;
+  background: var(--bg-glass);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-xl);
+  z-index: 9950;
+  animation: popIn 0.12s ease;
+}
+
+.image-floating-toolbar button {
+  height: 24px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.image-floating-toolbar button:hover {
+  background: var(--accent-dim);
+  color: var(--accent);
+}
+
+.image-floating-toolbar button.ift-danger {
+  color: var(--danger);
+}
+
+.image-floating-toolbar button.ift-danger:hover {
+  background: var(--danger-dim);
+  color: var(--danger);
+}
+
+.ift-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--border-strong);
+  margin: 0 2px;
+}
+
+.image-lightbox {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.84);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 36px;
+  z-index: 100000;
+  cursor: zoom-out;
+  animation: fadeIn 0.15s ease;
+}
+
+.image-lightbox img {
+  max-width: 92vw;
+  max-height: 90vh;
+  object-fit: contain;
+  border-radius: 12px;
+  box-shadow: var(--shadow-xl);
+}
+
 /* ── Slash Command & Wiki-Link Inline Menu ────────────────── */
 .editor-inline-menu {
   position: fixed;

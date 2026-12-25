@@ -18,7 +18,7 @@ test('IPC channels match between main/ipc/registerHandlers.js and preload.js', (
     'get-templates', 'save-templates',
     'get-snapshots', 'save-snapshots',
     'get-settings', 'save-settings',
-    'save-attachment',
+    'save-attachment', 'copy-image', 'save-image-as',
     'get-vault-lock-status', 'set-vault-lock', 'verify-vault-lock',
     'choose-backup-dir', 'write-rolling-backup',
     'export-backup', 'import-backup',
@@ -57,7 +57,7 @@ test('All static getElementById calls in renderer scripts exist in renderer/inde
     'move-folder-dialog', 'import-backup-dialog', 'app-toast', 'sticky-undo-toast',
     'mfd-select', 'mfd-new-input', 'mfd-new-btn', 'mfd-cancel', 'mfd-confirm',
     'import-btn-cancel', 'import-btn-merge', 'import-btn-replace', 'btn-sticky-empty-new',
-    'passcode-prompt-dialog',
+    'passcode-prompt-dialog', 'image-lightbox', 'image-floating-toolbar',
   ]);
 
   const idRegex = /getElementById\(['"]([^'"]+)['"]\)/g;

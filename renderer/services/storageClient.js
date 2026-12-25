@@ -28,6 +28,8 @@ const StorageClient = (() => {
 
     // Attachments & Vault Lock
     saveAttachment:     (payload) => api().saveAttachment(payload),
+    copyImage:          (src) => (api().copyImage ? api().copyImage(src) : Promise.resolve({ ok: false })),
+    saveImageAs:        (src) => (api().saveImageAs ? api().saveImageAs(src) : Promise.resolve({ ok: false })),
     getVaultLockStatus: () => api().getVaultLockStatus(),
     setVaultLock:       (payload) => api().setVaultLock(payload),
     verifyVaultLock:    (pin) => api().verifyVaultLock(pin),
